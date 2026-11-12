@@ -1,0 +1,328 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Controller\Hr;
+
+use App\Controller\AppController;
+
+class ShiftChangesController extends AppController
+{
+    public function initialize(): void
+    {
+        parent::initialize();
+        $this->loadModel('ShiftChanges');
+        $this->loadModel('Users');
+        $this->loadModel('ShiftLines');
+        $this->loadModel('ShiftHistories');
+    }
+
+    public function index()
+    {
+        $session = $this->getRequest()->getSession();
+        $auth = $session->read('Auth');
+        $currentUserId = (int)($auth['id'] ?? 0);
+        $rules = $this->Krs->_rule((string)($auth['rules'] ?? ''));
+        $shiftRules = $rules['shiftchanges'] ?? [];
+        $filterCode = trim((string)$this->request->getQuery('filterCode', ''));
+        $filterUser = $this->request->getQuery('filterUser');
+        $filterDate = $this->request->getQuery('filterDate');
+        $conditions = [];
+        if ($filterCode !== '') $conditions['ShiftChanges.code LIKE'] = '%' . $filterCode . '%';
+        if ($filterUser !== null && $filterUser !== '') $conditions['ShiftChanges.is_create'] = (int)$filterUser;
+        if (!empty($filterDate)) $conditions['ShiftChanges.requester_date'] = preg_match('/^\d{2}-\d{2}-\d{4}$/', $filterDate) ? $this->Krs->dateTo($filterDate) : $filterDate;
+        $query = $this->ShiftChanges->find('all', [
+            'contain' => ['Requester', 'Requested', 'Menyetujui', 'Mengetahui'],
+            'order' => ['ShiftChanges.created' => 'DESC'],
+        ])->where($conditions);
+        // Follow the HR modules: kepala unit sees the requests from users in
+        // their user_team; full-access users see all requests.
+        if (($shiftRules['viewAll'] ?? 0) != 1) {
+            if (($shiftRules['viewDevision'] ?? 0) == 1) {
+                $teamIds = array_filter(array_map('trim', explode(',', (string)($auth['user_team'] ?? ''))));
+                $teamIds[] = (string)$currentUserId;
+                $query->where(['ShiftChanges.is_create IN' => array_values(array_unique($teamIds))]);
+            } else {
+                $query->where(['ShiftChanges.is_create' => $currentUserId]);
+            }
+        }
+        $shiftChanges = $this->paginate($query, ['limit' => 15]);
+        $creatorIds = $this->ShiftChanges->find()->select(['is_create'])->distinct(['is_create']);
+        $requestedIds = $this->ShiftChanges->find()->select(['requested_id'])->distinct(['requested_id']);
+        $creatorUsers = $this->Users->find('list', ['keyField' => 'id', 'valueField' => 'name', 'order' => ['name' => 'ASC']])->where([
+            'OR' => [
+                ['Users.id IN' => $creatorIds],
+                ['Users.id IN' => $requestedIds],
+            ],
+        ]);
+        $this->set(compact('shiftChanges', 'creatorUsers', 'filterCode', 'filterUser', 'filterDate'));
+    }
+
+    public function add()
+    {
+        $shiftChange = $this->ShiftChanges->newEmptyEntity();
+        $currentUserId = $this->getCurrentUserId();
+        $currentUser = $currentUserId ? $this->Users->get($currentUserId) : null;
+        $months = [1=>'Januari', 2=>'Februari', 3=>'Maret', 4=>'April', 5=>'Mei', 6=>'Juni', 7=>'Juli', 8=>'Agustus', 9=>'September', 10=>'Oktober', 11=>'November', 12=>'Desember'];
+        $noteMonth = $months[(int)date('n')];
+        $monthStart = date('Y-m-01 00:00:00');
+        $monthEnd = date('Y-m-t 23:59:59');
+        $noteCount = $this->ShiftChanges->find()->where([
+            'OR' => [
+                'ShiftChanges.is_create' => $currentUserId,
+                'ShiftChanges.requested_id' => $currentUserId,
+            ],
+            'ShiftChanges.created >=' => $monthStart,
+            'ShiftChanges.created <=' => $monthEnd,
+            'ShiftChanges.is_delete' => 0,
+        ])->count();
+        $last = $this->ShiftChanges->find()->select(['id'])->order(['id' => 'DESC'])->first();
+        $nextSequence = $last ? ((int)$last->id + 1) : 1;
+        $previewNumber = str_pad((string)$nextSequence, 5, '0', STR_PAD_LEFT) . '/TUKARJAGA/HRD-GA/' . date('m/Y');
+        if ($this->request->is('post')) {
+            $data = $this->request->getData();
+            $data['is_create'] = $currentUserId;
+            $data['devision'] = $currentUser->devision ?? null;
+            $last = $this->ShiftChanges->find()->select(['id'])->order(['id' => 'DESC'])->first();
+            $sequence = $last ? ((int)$last->id + 1) : 1;
+            $data['code'] = str_pad((string)$sequence, 5, '0', STR_PAD_LEFT) . '/TUKARJAGA/HRD-GA/' . date('m/Y');
+            foreach (['requester_date', 'requested_date'] as $field) {
+                if (!empty($data[$field])) {
+                    $data[$field] = $this->Krs->dateTo($data[$field]);
+                }
+            }
+            $shiftChange = $this->ShiftChanges->patchEntity($shiftChange, $data);
+            if ($this->ShiftChanges->save($shiftChange)) {
+                $this->Flash->success('Data tukar jaga berhasil disimpan.');
+                return $this->redirect(['action' => 'index']);
+            }
+            $this->Flash->error('Data gagal disimpan. Silakan periksa kembali isian.');
+        }
+        $users = $this->Users->find('list', [
+            'keyField' => 'id',
+            'valueField' => 'name',
+            'limit' => 500,
+            'order' => ['Users.name' => 'ASC'],
+        ]);
+        $this->set(compact('shiftChange', 'users', 'previewNumber', 'currentUserId', 'noteMonth', 'noteCount'));
+    }
+
+    public function view($id = null)
+    {
+        $shiftChange = $this->ShiftChanges->get($id, ['contain' => ['Requester', 'Requested', 'Menyetujui', 'Mengetahui']]);
+        $this->set(compact('shiftChange'));
+    }
+
+    public function approve($id = null)
+    {
+        $row = $this->ShiftChanges->get($id, ['contain' => ['Requester', 'Requested', 'Menyetujui', 'Mengetahui']]);
+        if (!$this->canProcessApproval($row, 'approve')) {
+            $this->Flash->error('Anda tidak berwenang menyetujui tukar jaga ini.');
+            return $this->redirect(['action' => 'index']);
+        }
+        if ($this->request->is(['post', 'put', 'patch'])) {
+            $data = $this->request->getData();
+            $data['is_approve'] = $this->getCurrentUserId();
+            $data['approved'] = new \Cake\I18n\FrozenTime();
+            if ($this->ShiftChanges->save($this->ShiftChanges->patchEntity($row, $data))) { $this->Flash->success('Tukar jaga berhasil disetujui.'); return $this->redirect(['action' => 'index']); }
+        }
+        $this->set('shiftChange', $row);
+    }
+
+    public function knowing($id = null)
+    {
+        $row = $this->ShiftChanges->get($id, ['contain' => ['Requester', 'Requested', 'Menyetujui', 'Mengetahui']]);
+        if (!$this->canProcessApproval($row, 'knowing')) {
+            $this->Flash->error('Anda tidak berwenang mengetahui tukar jaga ini.');
+            return $this->redirect(['action' => 'index']);
+        }
+        if ($row->status_approve !== 'Y') {
+            $this->Flash->error('Tukar jaga belum disetujui, belum bisa diketahui.');
+            return $this->redirect(['action' => 'index']);
+        }
+        if ($this->request->is(['post', 'put', 'patch'])) {
+            $data = $this->request->getData();
+            $userId = $this->getCurrentUserId();
+            $data['is_knowing'] = $userId;
+            $data['knowing'] = new \Cake\I18n\FrozenTime();
+            $connection = $this->ShiftChanges->getConnection();
+            try {
+                $connection->transactional(function () use ($row, $data, $userId) {
+                    $lineSpecs = [
+                        ['user' => (int)$row->is_create, 'date' => $row->requester_date, 'new' => $row->requester_shift_to],
+                        ['user' => (int)$row->requested_id, 'date' => $row->requested_date, 'new' => $row->requested_shift_to],
+                    ];
+                    foreach ($lineSpecs as $spec) {
+                        $line = $this->ShiftLines->find()->where([
+                            'user_id' => $spec['user'], 'date' => $spec['date'], 'is_active' => 'Y',
+                        ])->first();
+                        if (!$line) {
+                            throw new \RuntimeException('Jadwal shift tidak ditemukan untuk proses tukar jaga.');
+                        }
+                        [$timeInNew, $timeOutNew] = $this->shiftTimesFor($spec['new'], $line->user_id);
+                        $history = $this->ShiftHistories->newEntity([
+                            'shift_id' => $line->shift_id,
+                            'shift_line_id' => $line->id,
+                            'shift_change_id' => $row->id,
+                            'user_id' => $line->user_id,
+                            'date_old' => $line->date,
+                            'date_new' => $line->date,
+                            'shift_old' => $line->shift,
+                            'shift_new' => $spec['new'],
+                            'time_in_old' => $line->time_in,
+                            'time_out_old' => $line->time_out,
+                            'time_in_new' => $timeInNew,
+                            'time_out_new' => $timeOutNew,
+                            'status' => 'tukar jaga',
+                            'is_create' => $userId,
+                            'is_log' => 'Tukar Jaga #' . $row->id,
+                        ]);
+                        $this->ShiftHistories->saveOrFail($history);
+                        $line->shift = $spec['new'];
+                        $line->time_in = $timeInNew;
+                        $line->time_out = $timeOutNew;
+                        $line->is_update = $userId;
+                        $this->ShiftLines->saveOrFail($line);
+                    }
+                    $this->ShiftChanges->saveOrFail($this->ShiftChanges->patchEntity($row, $data));
+                });
+                $this->Flash->success('Tukar jaga berhasil diketahui dan jadwal berhasil diperbarui.');
+                return $this->redirect(['action' => 'index']);
+            } catch (\Throwable $e) {
+                $this->Flash->error($e->getMessage());
+            }
+        }
+        $this->set('shiftChange', $row);
+    }
+
+    public function cancel($id = null)
+    {
+        $row = $this->ShiftChanges->get($id);
+        $userId = $this->getCurrentUserId();
+        $auth = $this->getRequest()->getSession()->read('Auth');
+        $rules = $this->Krs->_rule((string)($auth['rules'] ?? ''));
+        if (($rules['shiftchanges']['cancel'] ?? 0) != 1) {
+            $this->Flash->error('Anda tidak berwenang membatalkan tukar jaga ini.');
+            return $this->redirect(['action' => 'index']);
+        }
+        if ((int)$row->is_delete === 1 || $row->is_active === 'N') {
+            $this->Flash->error('Tukar jaga ini sudah dibatalkan.');
+            return $this->redirect(['action' => 'index']);
+        }
+        $cancelReason = trim((string)$this->request->getData('cancel_reason'));
+        if ($this->request->is(['post', 'put', 'patch']) && $cancelReason === '') {
+            $this->Flash->error('Alasan pembatalan wajib diisi.');
+            return $this->redirect(['action' => 'index']);
+        }
+        try {
+            $this->ShiftChanges->getConnection()->transactional(function () use ($row, $userId, $cancelReason) {
+                if ($row->status_knowing === 'Y') {
+                    $specs = [
+                        ['user' => (int)$row->is_create, 'date' => $row->requester_date, 'old' => $row->requester_shift, 'new' => $row->requester_shift_to],
+                        ['user' => (int)$row->requested_id, 'date' => $row->requested_date, 'old' => $row->requested_shift, 'new' => $row->requested_shift_to],
+                    ];
+                    foreach ($specs as $spec) {
+                        $line = $this->ShiftLines->find()->where(['user_id' => $spec['user'], 'date' => $spec['date'], 'is_active' => 'Y'])->first();
+                        if (!$line) {
+                            throw new \RuntimeException('Jadwal hasil tukar jaga tidak ditemukan.');
+                        }
+                        [$inOld, $outOld] = [$line->time_in, $line->time_out];
+                        [$inNew, $outNew] = $this->shiftTimesFor((string)$spec['old'], (int)$line->user_id);
+                        $history = $this->ShiftHistories->newEntity([
+                            'shift_id' => $line->shift_id, 'shift_line_id' => $line->id, 'shift_change_id' => $row->id,
+                            'user_id' => $line->user_id, 'date_old' => $line->date, 'date_new' => $line->date,
+                            'shift_old' => $line->shift, 'shift_new' => $spec['old'], 'time_in_old' => $inOld, 'time_out_old' => $outOld,
+                            'time_in_new' => $inNew, 'time_out_new' => $outNew, 'status' => 'batal tukar jaga', 'is_create' => $userId,
+                            'is_log' => 'Pembatalan Tukar Jaga #' . $row->id,
+                        ]);
+                        $this->ShiftHistories->saveOrFail($history);
+                        $line->shift = $spec['old']; $line->time_in = $inNew; $line->time_out = $outNew;
+                        $line->is_update = $userId;
+                        $this->ShiftLines->saveOrFail($line);
+                    }
+                }
+                $row->is_delete = 1; $row->is_active = 'N'; $row->is_update = $userId;
+                $row->delete_log = 'Dibatalkan oleh user ' . $userId . ' pada ' . date('Y-m-d H:i:s') . ' | Alasan: ' . $cancelReason;
+                $this->ShiftChanges->saveOrFail($row);
+            });
+            $this->Flash->success('Tukar jaga berhasil dibatalkan.');
+        } catch (\Throwable $e) {
+            $this->Flash->error($e->getMessage());
+        }
+        return $this->redirect(['action' => 'index']);
+    }
+
+    public function usersByDevision()
+    {
+        $this->request->allowMethod(['get']);
+        $devision = (string)$this->request->getQuery('devision');
+        $date = (string)$this->request->getQuery('date');
+        if (preg_match('/^\d{2}-\d{2}-\d{4}$/', $date)) $date = $this->Krs->dateTo($date);
+        $lineQuery = $this->ShiftLines->find()->select(['user_id'])->where(['date' => $date, 'is_active' => 'Y']);
+        $conditions = ['id IN' => $lineQuery];
+        if ($devision !== '') $conditions['devision'] = $devision;
+        $users = $this->Users->find()->select(['id', 'name', 'devision'])->where($conditions)->order(['name' => 'ASC'])->all();
+        $result = [];
+        foreach ($users as $user) $result[(string)$user->id] = ['name' => (string)$user->name, 'devision' => (string)($user->devision ?? '')];
+        return $this->response->withType('application/json')->withStringBody(json_encode($result));
+    }
+
+    public function getShiftLine()
+    {
+        $this->request->allowMethod(['get']);
+        $userId = (int)$this->request->getQuery('user_id');
+        $date = (string)$this->request->getQuery('date');
+        if (preg_match('/^\d{2}-\d{2}-\d{4}$/', $date)) $date = $this->Krs->dateTo($date);
+        $line = $this->ShiftLines->find()->select(['shift'])->where(['user_id' => $userId, 'date' => $date, 'is_active' => 'Y'])->first();
+        return $this->response->withType('application/json')->withStringBody(json_encode(['shift' => $line ? $line->shift : '']));
+    }
+
+    /**
+     * HR approval is available only to users with the matching rule and to
+     * the kepala unit (the user whose user_team contains the requester).
+     */
+    private function canProcessApproval($row, string $action): bool
+    {
+        $auth = $this->getRequest()->getSession()->read('Auth');
+        $userId = (int)($auth['id'] ?? 0);
+        $rules = $this->Krs->_rule((string)($auth['rules'] ?? ''));
+        $rule = $rules['shiftchanges'] ?? [];
+        if ($userId <= 0 || ($rule[$action] ?? 0) != 1) {
+            return false;
+        }
+        if (($rule['viewAll'] ?? 0) == 1) {
+            return true;
+        }
+        if (($rule['viewDevision'] ?? 0) != 1) {
+            return (int)$row->is_create === $userId;
+        }
+        $team = array_filter(array_map('trim', explode(',', (string)($auth['user_team'] ?? ''))));
+        return in_array((string)$row->is_create, $team, true) || (int)$row->is_create === $userId;
+    }
+
+    private function shiftTimesFor(string $code, int $userId): array
+    {
+        $user = $this->Users->find()->select(['id', 'devision'])->where(['id' => $userId])->first();
+        $devision = strtoupper(trim((string)($user->devision ?? '')));
+        $sets = in_array($devision, ['CLEANING SERVICE', 'SECURITY', 'PARKIR', 'LAUNDRY', 'DRIVER'], true)
+            ? [
+                'P^07.00^15.00', 'S^15.00^23.00', 'M^23.00^07.00',
+                'PS^07.00^23.00', 'SM^15.00^07.00', 'MP^23.00^15.00',
+                'P9^09.00^17.00', 'P11^11.00^19.00', 'OFF', 'P4^08.00^16.00',
+                'S7^12.00^21.00', 'LM',
+            ]
+            : (strtoupper($devision) === 'GIZI'
+                ? ['P^05.00^13.00', 'S^13.00^21.00', 'P8^08.00^16.00']
+                : [
+                    'P^07.00^14.00', 'S^14.00^21.00', 'M^21.00^07.00',
+                    'PS^07.00^21.00', 'SM^14.00^07.00', 'MP^21.00^14.00',
+                    'P9^09.00^16.00', 'S12^12.00^19.00', 'OFF', 'LM',
+                ]);
+        foreach ($sets as $key) {
+                if ($key === $code || str_starts_with($key, $code . '^')) {
+                    $parts = explode('^', $key);
+                    return [$parts[1] ?? null, $parts[2] ?? null];
+                }
+        }
+        return [null, null];
+    }
+}

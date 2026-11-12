@@ -645,6 +645,26 @@ $bankincomesXls = ($bankincomes['xls'] == 1) ? 'checked' : '';
     $assignmentsApprove = (($assignments['approve'] ?? 0) == 1) ? 'checked' : '';
     $assignmentsKnowing = (($assignments['knowing'] ?? 0) == 1) ? 'checked' : '';
 
+    // Shift Schedules
+    $shift = $rules['shifts'] ?? [];
+    $shiftIndex = (($shift['index'] ?? 0) == 1) ? 'checked' : '';
+    $shiftAdd = (($shift['add'] ?? 0) == 1) ? 'checked' : '';
+    $shiftEdit = (($shift['edit'] ?? 0) == 1) ? 'checked' : '';
+    $shiftDelete = (($shift['delete'] ?? 0) == 1) ? 'checked' : '';
+
+    // Tukar Jaga
+    $shiftchanges = $rules['shiftchanges'] ?? [];
+    $shiftchangesIndex = (($shiftchanges['index'] ?? 0) == 1) ? 'checked' : '';
+    $shiftchangesAdd = (($shiftchanges['add'] ?? 0) == 1) ? 'checked' : '';
+    $shiftchangesEdit = (($shiftchanges['edit'] ?? 0) == 1) ? 'checked' : '';
+    $shiftchangesDelete = (($shiftchanges['delete'] ?? 0) == 1) ? 'checked' : '';
+    $shiftchangesCancel = (($shiftchanges['cancel'] ?? 0) == 1) ? 'checked' : '';
+    $shiftchangesView = (($shiftchanges['view'] ?? 0) == 1) ? 'checked' : '';
+    $shiftchangesViewAll = (($shiftchanges['viewAll'] ?? 0) == 1) ? 'checked' : '';
+    $shiftchangesViewDevision = (($shiftchanges['viewDevision'] ?? 0) == 1) ? 'checked' : '';
+    $shiftchangesApprove = (($shiftchanges['approve'] ?? 0) == 1) ? 'checked' : '';
+    $shiftchangesKnowing = (($shiftchanges['knowing'] ?? 0) == 1) ? 'checked' : '';
+
     //Ijin Keluar Sementara
     $outpermits = $rules['outpermits'];
     $outpermitsIndex = ($outpermits['index'] == 1) ? 'checked' : '';
@@ -1007,6 +1027,8 @@ $bankincomesXls = ($bankincomes['xls'] == 1) ? 'checked' : '';
 
                 //Penugasan
                 echo $this->Form->control('Rules.assignments.getHistory', ['type' => 'hidden', 'value' =>  '1']);
+                echo $this->Form->control('Rules.shiftchanges.getShiftLine', ['type' => 'hidden', 'value' => '1']);
+                echo $this->Form->control('Rules.shiftchanges.usersByDevision', ['type' => 'hidden', 'value' => '1']);
 
                 //Ijin Keluar Sementara
                 echo $this->Form->control('Rules.outpermits.getHistory', ['type' => 'hidden', 'value' =>  '1']);
@@ -4831,49 +4853,96 @@ $bankincomesXls = ($bankincomes['xls'] == 1) ? 'checked' : '';
                             </td>
                         </tr>
                         <tr>
-                            <td>Penugasan</td>
+                            <tr>
+                                <td>Jadwal Shift</td>
+                                <td>
+                                    <div class="col-md-12">
+                                        <div class="form-check form-check-inline">
+                                            <?php
+                                            echo $this->Form->checkbox('Rules.shifts.index', ['value' => 1, 'hiddenField' => true, 'checked' => $shiftsIndex, 'class' => 'form-check-input']);
+                                            ?>
+                                            <label class="form-check-label">Daftar</label>
+                                        </div>
+                                        <div class="form-check form-check-inline">
+                                            <?php
+                                            echo $this->Form->checkbox('Rules.shifts.add', ['value' => 1, 'hiddenField' => true, 'checked' => $shiftsAdd, 'class' => 'form-check-input']);
+                                            ?>
+                                            <label class="form-check-label">Buat</label>
+                                        </div>
+                                        <div class="form-check form-check-inline">
+                                            <?php
+                                            echo $this->Form->checkbox('Rules.shifts.edit', ['value' => 1, 'hiddenField' => true, 'checked' => $shiftsEdit, 'class' => 'form-check-input']);
+                                            ?>
+                                            <label class="form-check-label">Ubah</label>
+                                        </div>
+                                        <div class="form-check form-check-inline">
+                                            <?php
+                                            echo $this->Form->checkbox('Rules.shifts.delete', ['value' => 1, 'hiddenField' => true, 'checked' => $shiftsDelete, 'class' => 'form-check-input']);
+                                            ?>
+                                            <label class="form-check-label">Hapus</label>
+                                        </div>
+                                        <div class="form-check form-check-inline">
+                                            <?php
+                                            echo $this->Form->checkbox('Rules.shifts.view', ['value' => 1, 'hiddenField' => true, 'checked' => $shiftsView, 'class' => 'form-check-input']);
+                                            ?>
+                                            <label class="form-check-label">Lihat</label>
+                                        </div>
+                                        <div class="form-check form-check-inline">
+                                            <?php
+                                            echo $this->Form->checkbox('Rules.shifts.approve', ['value' => 1, 'hiddenField' => true, 'checked' => $shiftsApprove, 'class' => 'form-check-input']);
+                                            ?>
+                                            <label class="form-check-label">Setujui</label>
+                                        </div>
+                                        <div class="form-check form-check-inline">
+                                            <?php
+                                            echo $this->Form->checkbox('Rules.shifts.knowing', ['value' => 1, 'hiddenField' => true, 'checked' => $shiftsKnowing, 'class' => 'form-check-input']);
+                                            ?>
+                                            <label class="form-check-label">Mengetahui</label>
+                                        </div>
+                                    </div>
+                                </td>
+                            </tr>
+                            <td>Tukar Jaga</td>
                             <td>
                                 <div class="col-md-12">
                                     <div class="form-check form-check-inline">
-                                        <?php
-                                        echo $this->Form->checkbox('Rules.assignments.index', ['value' => 1, 'hiddenField' => true, 'checked' => $assignmentsIndex, 'class' => 'form-check-input']);
-                                        ?>
+                                        <?php echo $this->Form->checkbox('Rules.shiftchanges.index', ['value' => 1, 'hiddenField' => true, 'checked' => $shiftchangesIndex, 'class' => 'form-check-input']); ?>
                                         <label class="form-check-label">Daftar</label>
                                     </div>
                                     <div class="form-check form-check-inline">
-                                        <?php
-                                        echo $this->Form->checkbox('Rules.assignments.add', ['value' => 1, 'hiddenField' => true, 'checked' => $assignmentsAdd, 'class' => 'form-check-input']);
-                                        ?>
+                                        <?php echo $this->Form->checkbox('Rules.shiftchanges.add', ['value' => 1, 'hiddenField' => true, 'checked' => $shiftchangesAdd, 'class' => 'form-check-input']); ?>
                                         <label class="form-check-label">Buat</label>
                                     </div>
                                     <div class="form-check form-check-inline">
-                                        <?php
-                                        echo $this->Form->checkbox('Rules.assignments.edit', ['value' => 1, 'hiddenField' => true, 'checked' => $assignmentsEdit, 'class' => 'form-check-input']);
-                                        ?>
+                                        <?php echo $this->Form->checkbox('Rules.shiftchanges.edit', ['value' => 1, 'hiddenField' => true, 'checked' => $shiftchangesEdit, 'class' => 'form-check-input']); ?>
                                         <label class="form-check-label">Ubah</label>
                                     </div>
                                     <div class="form-check form-check-inline">
-                                        <?php
-                                        echo $this->Form->checkbox('Rules.assignments.delete', ['value' => 1, 'hiddenField' => true, 'checked' => $assignmentsDelete, 'class' => 'form-check-input']);
-                                        ?>
+                                        <?php echo $this->Form->checkbox('Rules.shiftchanges.delete', ['value' => 1, 'hiddenField' => true, 'checked' => $shiftchangesDelete, 'class' => 'form-check-input']); ?>
                                         <label class="form-check-label">Hapus</label>
                                     </div>
                                     <div class="form-check form-check-inline">
-                                        <?php
-                                        echo $this->Form->checkbox('Rules.assignments.view', ['value' => 1, 'hiddenField' => true, 'checked' => $assignmentsView, 'class' => 'form-check-input']);
-                                        ?>
+                                        <?php echo $this->Form->checkbox('Rules.shiftchanges.cancel', ['value' => 1, 'hiddenField' => true, 'checked' => $shiftchangesCancel, 'class' => 'form-check-input']); ?>
+                                        <label class="form-check-label">Batal</label>
+                                    </div>
+                                    <div class="form-check form-check-inline">
+                                        <?php echo $this->Form->checkbox('Rules.shiftchanges.view', ['value' => 1, 'hiddenField' => true, 'checked' => $shiftchangesView, 'class' => 'form-check-input']); ?>
                                         <label class="form-check-label">Lihat</label>
                                     </div>
                                     <div class="form-check form-check-inline">
-                                        <?php
-                                        echo $this->Form->checkbox('Rules.assignments.approve', ['value' => 1, 'hiddenField' => true, 'checked' => $assignmentsApprove, 'class' => 'form-check-input']);
-                                        ?>
-                                        <label class="form-check-label">Setujui</label>
+                                        <?php echo $this->Form->checkbox('Rules.shiftchanges.viewAll', ['value' => 1, 'hiddenField' => true, 'checked' => $shiftchangesViewAll, 'class' => 'form-check-input']); ?>
+                                        <label class="form-check-label">View All</label>
                                     </div>
                                     <div class="form-check form-check-inline">
-                                        <?php
-                                        echo $this->Form->checkbox('Rules.assignments.knowing', ['value' => 1, 'hiddenField' => true, 'checked' => $assignmentsKnowing, 'class' => 'form-check-input']);
-                                        ?>
+                                        <?php echo $this->Form->checkbox('Rules.shiftchanges.viewDevision', ['value' => 1, 'hiddenField' => true, 'checked' => $shiftchangesViewDevision, 'class' => 'form-check-input']); ?>
+                                        <label class="form-check-label">View Division</label>
+                                    </div>
+                                    <div class="form-check form-check-inline">
+                                        <?php echo $this->Form->checkbox('Rules.shiftchanges.approve', ['value' => 1, 'hiddenField' => true, 'checked' => $shiftchangesApprove, 'class' => 'form-check-input']); ?>
+                                        <label class="form-check-label">Menyetujui</label>
+                                    </div>
+                                    <div class="form-check form-check-inline">
+                                        <?php echo $this->Form->checkbox('Rules.shiftchanges.knowing', ['value' => 1, 'hiddenField' => true, 'checked' => $shiftchangesKnowing, 'class' => 'form-check-input']); ?>
                                         <label class="form-check-label">Mengetahui</label>
                                     </div>
                                 </div>

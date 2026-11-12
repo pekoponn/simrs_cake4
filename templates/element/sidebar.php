@@ -88,6 +88,7 @@ $hrgaholidays = (isset($checkUrl['hrgaholidays'])) ? $checkUrl['hrgaholidays'] :
 $salaries =  (isset($checkUrl['salaries'])) ? $checkUrl['salaries'] : array();
 $permissionlates =  (isset($checkUrl['permissionlates'])) ? $checkUrl['permissionlates'] : array();
 $assignments = (isset($checkUrl['assignments'])) ? $checkUrl['assignments'] : array();
+$shiftchanges = (isset($checkUrl['shiftchanges'])) ? $checkUrl['shiftchanges'] : array();
 $outpermits = (isset($checkUrl['outpermits'])) ? $checkUrl['outpermits'] : array();
 $absentissues = (isset($checkUrl['absentissues'])) ? $checkUrl['absentissues'] : array();
 $payrolls = (isset($checkUrl['payrolls'])) ? $checkUrl['payrolls'] : array();
@@ -291,8 +292,8 @@ $reportattendances = (isset($checkUrl['reportattendances'])) ? $checkUrl['report
 				</li>
 				<?php  
 				}
-				if($hrgaemployees['index'] == 1 || $leaves['index'] == 1 || $licenseabsents['index'] == 1 || $licenseearlyleaves['index'] == 1 || $overtimes['index'] == 1 || $hrgaattendances['index'] == 1 || $hrgaholidays['index'] == 1 || $salaries['index'] == 1 || $payrolls['index'] == 1 || ($reportattendances['index'] ?? 0) == 1 || $permissionlates['index'] == 1 || ($assignments['index'] ?? 0) == 1 || $outpermits['index'] == 1|| $absences['add']==1 || $workorders['index']==1 || $absentissues['index']==1) {
-					$menuHr = ($getController=='hrgaemployees' || $getController=='leaves' || $getController=='licenseabsents' || $getController=='licenseearlyleaves' || $getController=='overtimes' || $getController=='hrgaattendances' || $getController=='hrgaholidays' || $getController=='salaries'|| $getController=='payrolls' || $getController=='reportattendances' || $getController=='permissionlates' || $getController=='assignments' || $getController=='outpermits'|| $getController=='absences' || $getController=='workorders' || $getController=='absentissues') ? 'active' :'';
+				if($hrgaemployees['index'] == 1 || $leaves['index'] == 1 || $licenseabsents['index'] == 1 || $licenseearlyleaves['index'] == 1 || $overtimes['index'] == 1 || $hrgaattendances['index'] == 1 || $hrgaholidays['index'] == 1 || $salaries['index'] == 1 || $payrolls['index'] == 1 || ($reportattendances['index'] ?? 0) == 1 || $permissionlates['index'] == 1 || ($assignments['index'] ?? 0) == 1 || ($shiftchanges['index'] ?? 0) == 1 || $outpermits['index'] == 1|| $absences['add']==1 || $workorders['index']==1 || $absentissues['index']==1) {
+					$menuHr = ($getController=='hrgaemployees' || $getController=='leaves' || $getController=='licenseabsents' || $getController=='licenseearlyleaves' || $getController=='overtimes' || $getController=='hrgaattendances' || $getController=='hrgaholidays' || $getController=='salaries'|| $getController=='payrolls' || $getController=='reportattendances' || $getController=='permissionlates' || $getController=='assignments' || $getController=='shiftchanges' || $getController=='outpermits'|| $getController=='absences' || $getController=='workorders' || $getController=='absentissues') ? 'active' :'';
 
 					$menuHrgaEmployees = ($getController == 'hrgaemployees') ? 'class="active"' : '';
 
@@ -311,6 +312,7 @@ $reportattendances = (isset($checkUrl['reportattendances'])) ? $checkUrl['report
 					$menuHrOvertimes = ($getController == 'overtimes') ? 'class="active"' : '';
 					$menuHrLeaves = ($getController == 'leaves') ? 'class="active"' : '';
 					$menuAssignments = ($getController == 'assignments') ? 'class="active"' : '';
+					$menuShiftChanges = ($getController == 'shiftchanges') ? 'class="active"' : '';
 					$menuAbsencesAdd = ($getController == 'absences' && $getAction == 'add') ? ' class="active"' : '';
 					$menuAbsences = ($getController == 'absences' && $getAction == 'index') ? ' class="active"' : '';
 					$menuDataWorkOrder = ($getController == 'workorders') ? 'class="active"' : '';
@@ -409,6 +411,11 @@ $reportattendances = (isset($checkUrl['reportattendances'])) ? $checkUrl['report
 						if(($assignments['index'] ?? 0) == 1) {
 						?>
 						<li <?= $menuAssignments ?>><?= $this->Html->link('Penugasan', ['prefix' => 'Hr', 'controller' => 'Assignments', 'action' => 'index'], ['fullBase' => true, 'escape' => false]) ?></li>
+						<?php
+						}
+						if(($shiftchanges['index'] ?? 0) == 1) {
+						?>
+						<li <?= $menuShiftChanges ?>><?= $this->Html->link('Tukar Jaga', ['prefix' => 'Hr', 'controller' => 'ShiftChanges', 'action' => 'index'], ['fullBase' => true, 'escape' => false]) ?></li>
 						<?php
 						}
 						if($workorders['index']==1) {
