@@ -16,7 +16,7 @@
                 <?= $this->Form->control('requester_date', ['label' => 'Hari/Tanggal', 'type' => 'text', 'class' => 'form-control tanggal', 'placeholder' => 'Pilih Tanggal', 'required' => true, 'readonly' => true]) ?>
                 <div class="row">
                     <div class="col-md-6"><?= $this->Form->control('requester_shift', ['label' => 'Shift awal', 'class' => 'form-control', 'required' => true, 'readonly' => true]) ?></div>
-                    <div class="col-md-6"><?= $this->Form->control('requester_shift_to', ['label' => 'Menjadi', 'class' => 'form-control', 'required' => true, 'readonly' => true]) ?></div>
+                    <div class="col-md-6"><?= $this->Form->control('requester_shift_to', ['label' => 'Menjadi', 'options' => [], 'empty' => 'Pilih shift', 'class' => 'form-control shift-to-select', 'required' => true]) ?></div>
                 </div>
             </div>
             <div class="col-md-6">
@@ -27,7 +27,7 @@
                 <?= $this->Form->control('requested_date', ['label' => 'Hari/Tanggal', 'type' => 'text', 'class' => 'form-control tanggal', 'placeholder' => 'Mengikuti tanggal Yang Meminta', 'required' => true, 'readonly' => true]) ?>
                 <div class="row">
                     <div class="col-md-6"><?= $this->Form->control('requested_shift', ['label' => 'Shift awal', 'class' => 'form-control', 'required' => true, 'readonly' => true]) ?></div>
-                    <div class="col-md-6"><?= $this->Form->control('requested_shift_to', ['label' => 'Menjadi', 'class' => 'form-control', 'required' => true, 'readonly' => true]) ?></div>
+                    <div class="col-md-6"><?= $this->Form->control('requested_shift_to', ['label' => 'Menjadi', 'options' => [], 'empty' => 'Pilih shift', 'class' => 'form-control shift-to-select', 'required' => true]) ?></div>
                 </div>
             </div>
         </div>
@@ -56,6 +56,17 @@
 <script>
     $(function() {
         var requestedUsersRequest = null;
+        var shiftOptionsUrl = '<?= $this->Url->build(['prefix' => 'Hr', 'controller' => 'ShiftChanges', 'action' => 'shiftOptionsByDevision']) ?>';
+        window.loadShiftOptions = function(selector, devision, selected) {
+            var s = $(selector);
+            s.empty().append(new Option('Pilih shift', ''));
+            if (!devision) { s.val('').trigger('change'); return; }
+            $.getJSON(shiftOptionsUrl, {devision: devision}, function(options) {
+                $.each(options || {}, function(value, label) { s.append(new Option(label, value)); });
+                if (selected && s.find('option[value="' + selected.replace(/"/g, '\\"') + '"]').length) s.val(selected);
+                s.trigger('change');
+            });
+        }
         window.loadRequestedUsers = function() {
             var date = $('#requester-date').val();
             if (!date) return;
@@ -88,6 +99,7 @@
             });
             $.getJSON('<?= $this->Url->build(['prefix' => 'Hr', 'controller' => 'ShiftChanges', 'action' => 'usersByDevision']) ?>', {date: date}, function(rows) {
                 if (rows[userId]) { $('#devision-requested').val(rows[userId].devision); $('#devision-requested-display').val(rows[userId].devision); }
+                loadShiftOptions('#requested-shift-to', rows[userId] ? rows[userId].devision : '', $('#requested-shift-to').val());
             });
         });
     });
@@ -98,6 +110,7 @@
                 date: $(this).val()
             }, function(data) {
                 $('#requester-shift').val(data.shift || '');
+                loadShiftOptions('#requester-shift-to', $('#devision-display').val(), $('#requester-shift-to').val());
                 loadRequestedUsers();
             });
         });
@@ -113,5 +126,7 @@
         $('.select2Form').select2({
             width: '100%'
         });
+        $('.shift-to-select').select2({width: '100%'});
+        loadShiftOptions('#requester-shift-to', $('#devision-display').val(), '');
     });
 </script>

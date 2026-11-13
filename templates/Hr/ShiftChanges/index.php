@@ -37,9 +37,19 @@
                 <tbody class="text-center bg-white">
                     <?php $no = 1;
                     foreach ($shiftChanges as $row): ?>
-                        <tr>
+                        <?php $isDeleted = (int)$row->is_delete === 1 || $row->is_active === 'N'; ?>
+                        <tr class="<?= $isDeleted ? 'shift-change-deleted' : '' ?>" <?= $isDeleted ? ' style="background-color:#f8d7da;color:#842029;"' : '' ?>>
                             <td class="text-center"><?= $no++ ?></td>
-                            <td><?= h($row->code) ?></td>
+                            <td>
+                                <?= h($row->code) ?>
+                                <?php if ($isDeleted): ?>
+                                    <br><small class="text-danger"><strong>DIBATALKAN</strong></small>
+                                    <?php if (!empty($row->delete_log)): ?>
+                                        <?php $deleteReason = preg_replace('/^.*?\|\s*Alasan:\s*/i', '', (string)$row->delete_log); ?>
+                                        <br><small><strong>Alasan:</strong> <?= h($deleteReason) ?></small>
+                                    <?php endif; ?>
+                                <?php endif; ?>
+                            </td>
                             <td><?= h($row->requester->name ?? '-') ?><br><small><?= h($row->requester_date ? $row->requester_date->format('d-m-Y') : '-') ?></small></td>
                             <td><?= h($row->requested->name ?? '-') ?><br><small><?= h($row->requested_date ? $row->requested_date->format('d-m-Y') : '-') ?></small></td>
                             <td class="text-center"><?= h($row->requester_date ? $row->requester_date->format('d M Y') : '-') ?></td>
@@ -77,17 +87,27 @@
 </div>
 <div class="modal fade" id="modal-detail" data-keyboard="true" tabindex="-1" role="dialog"></div>
 <div class="modal fade" id="modal-cancel-shift" tabindex="-1" role="dialog">
-    <div class="modal-dialog" role="document"><div class="modal-content">
-        <div class="modal-header"><h4 class="modal-title">Batalkan Tukar Jaga</h4><button type="button" class="close" data-dismiss="modal">&times;</button></div>
-        <?= $this->Form->create(null, ['id' => 'cancel-shift-form', 'url' => '#']) ?>
-        <div class="modal-body"><div class="form-group"><label>Alasan Pembatalan</label><textarea name="cancel_reason" class="form-control" rows="4" required></textarea></div></div>
-        <div class="modal-footer"><button type="button" class="btn btn-default" data-dismiss="modal">Tutup</button><button type="submit" class="btn btn-lime">Batal Tukar Jaga</button></div>
-        <?= $this->Form->end() ?>
-    </div></div>
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h4 class="modal-title">Batalkan Tukar Jaga</h4><button type="button" class="close" data-dismiss="modal">&times;</button>
+            </div>
+            <?= $this->Form->create(null, ['id' => 'cancel-shift-form', 'url' => '#']) ?>
+            <div class="modal-body">
+                <div class="form-group"><label>Alasan Pembatalan</label><textarea name="cancel_reason" class="form-control" rows="4" required></textarea></div>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-default" data-dismiss="modal">Tutup</button><button type="submit" class="btn btn-lime">Batal Tukar Jaga</button></div>
+            <?= $this->Form->end() ?>
+        </div>
+    </div>
 </div>
 <script>
     $(function() {
-        $('.select2Form').select2({width: '100%', placeholder: 'Pilih user', allowClear: true});
+        $('.select2Form').select2({
+            width: '100%',
+            placeholder: 'Pilih user',
+            allowClear: true
+        });
         $('.tanggal').datepicker({
             autoclose: true,
             format: 'dd-mm-yyyy',

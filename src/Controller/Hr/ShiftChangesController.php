@@ -158,30 +158,39 @@ class ShiftChangesController extends AppController
                         if (!$line) {
                             throw new \RuntimeException('Jadwal shift tidak ditemukan untuk proses tukar jaga.');
                         }
-                        [$timeInNew, $timeOutNew] = $this->shiftTimesFor($spec['new'], $line->user_id);
-                        $history = $this->ShiftHistories->newEntity([
-                            'shift_id' => $line->shift_id,
-                            'shift_line_id' => $line->id,
-                            'shift_change_id' => $row->id,
-                            'user_id' => $line->user_id,
-                            'date_old' => $line->date,
-                            'date_new' => $line->date,
-                            'shift_old' => $line->shift,
-                            'shift_new' => $spec['new'],
-                            'time_in_old' => $line->time_in,
-                            'time_out_old' => $line->time_out,
-                            'time_in_new' => $timeInNew,
-                            'time_out_new' => $timeOutNew,
-                            'status' => 'tukar jaga',
-                            'is_create' => $userId,
-                            'is_log' => 'Tukar Jaga #' . $row->id,
-                        ]);
-                        $this->ShiftHistories->saveOrFail($history);
-                        $line->shift = $spec['new'];
-                        $line->time_in = $timeInNew;
-                        $line->time_out = $timeOutNew;
-                        $line->is_update = $userId;
-                        $this->ShiftLines->saveOrFail($line);
+                        // A combined code (PS/SM/MP) occupies one line per
+                        // component in shift_lines. Reuse the existing line
+                        // for the first component and insert the rest.
+                        $newCode = strtoupper(trim((string)$spec['new']));
+                        $newFront = trim(explode('^', $newCode, 2)[0]);
+                        $parts = in_array($newFront, ['PS', 'PM', 'SM', 'MP'], true) ? str_split($newFront) : [$newCode];
+                        $oldLine = clone $line;
+                        foreach ($parts as $index => $part) {
+                            [$timeInNew, $timeOutNew] = $this->shiftTimesFor($part, $line->user_id);
+                            if ($index === 0) {
+                                $target = $line;
+                            } else {
+                                $target = $this->ShiftLines->newEntity([
+                                    'shift_id' => $line->shift_id, 'user_id' => $line->user_id,
+                                    'devision' => $line->devision, 'date' => $line->date,
+                                    'is_active' => 'Y', 'is_create' => $userId,
+                                    'is_log' => 'Tukar Jaga #' . $row->id,
+                                ]);
+                            }
+                            $history = $this->ShiftHistories->newEntity([
+                                'shift_id' => $line->shift_id, 'shift_line_id' => $index === 0 ? $line->id : null,
+                                'shift_change_id' => $row->id, 'user_id' => $line->user_id,
+                                'date_old' => $index === 0 ? $line->date : null, 'date_new' => $line->date,
+                                'shift_old' => $index === 0 ? $line->shift : null, 'shift_new' => $part,
+                                'time_in_old' => $index === 0 ? $line->time_in : null, 'time_out_old' => $index === 0 ? $line->time_out : null,
+                                'time_in_new' => $timeInNew, 'time_out_new' => $timeOutNew,
+                                'status' => 'tukar jaga', 'is_create' => $userId, 'is_log' => 'Tukar Jaga #' . $row->id,
+                            ]);
+                            $target->shift = $part; $target->time_in = $timeInNew; $target->time_out = $timeOutNew; $target->is_update = $userId;
+                            $this->ShiftLines->saveOrFail($target);
+                            if ($index > 0) $history->shift_line_id = $target->id;
+                            $this->ShiftHistories->saveOrFail($history);
+                        }
                     }
                     $this->ShiftChanges->saveOrFail($this->ShiftChanges->patchEntity($row, $data));
                 });
@@ -221,7 +230,8 @@ class ShiftChangesController extends AppController
                         ['user' => (int)$row->requested_id, 'date' => $row->requested_date, 'old' => $row->requested_shift, 'new' => $row->requested_shift_to],
                     ];
                     foreach ($specs as $spec) {
-                        $line = $this->ShiftLines->find()->where(['user_id' => $spec['user'], 'date' => $spec['date'], 'is_active' => 'Y'])->first();
+                        $lines = $this->ShiftLines->find()->where(['user_id' => $spec['user'], 'date' => $spec['date'], 'is_active' => 'Y'])->orderAsc('id')->all()->toArray();
+                        $line = $lines[0] ?? null;
                         if (!$line) {
                             throw new \RuntimeException('Jadwal hasil tukar jaga tidak ditemukan.');
                         }
@@ -238,6 +248,11 @@ class ShiftChangesController extends AppController
                         $line->shift = $spec['old']; $line->time_in = $inNew; $line->time_out = $outNew;
                         $line->is_update = $userId;
                         $this->ShiftLines->saveOrFail($line);
+                        // Combined shifts created by the exchange occupy extra
+                        // rows; remove those rows when the exchange is cancelled.
+                        foreach (array_slice($lines, 1) as $extra) {
+                            $this->ShiftLines->deleteOrFail($extra);
+                        }
                     }
                 }
                 $row->is_delete = 1; $row->is_active = 'N'; $row->is_update = $userId;
@@ -274,6 +289,27 @@ class ShiftChangesController extends AppController
         if (preg_match('/^\d{2}-\d{2}-\d{4}$/', $date)) $date = $this->Krs->dateTo($date);
         $line = $this->ShiftLines->find()->select(['shift'])->where(['user_id' => $userId, 'date' => $date, 'is_active' => 'Y'])->first();
         return $this->response->withType('application/json')->withStringBody(json_encode(['shift' => $line ? $line->shift : '']));
+    }
+
+    /** Return the shift choices assigned to a division, with the standard
+     * Krs shift list as fallback for divisions without a specific mapping.
+     */
+    public function shiftOptionsByDevision()
+    {
+        $this->request->allowMethod(['get']);
+        $devision = strtoupper(trim((string)$this->request->getQuery('devision', '')));
+        $setByDevision = [
+            'CLEANING SERVICE' => 'shift1',
+            'SECURITY' => 'shift1',
+            'PARKIR' => 'shift1',
+            'LAUNDRY' => 'shift1',
+            'DRIVER' => 'shift1',
+            'GIZI' => 'shift2',
+        ];
+        $krs = $this->createView()->loadHelper('Krs');
+        $method = $setByDevision[$devision] ?? 'shift';
+        $options = $krs->{$method}();
+        return $this->response->withType('application/json')->withStringBody(json_encode($options));
     }
 
     /**

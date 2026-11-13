@@ -59,7 +59,10 @@ class AppController extends Controller
     public function beforeFilter(\Cake\Event\EventInterface $event)
     {
         parent::beforeFilter($event);
-        $this->Authentication->addUnauthenticatedActions(['login']); // Kondisi untuk mengakses halaman tanpa perlu auth
+        // QZ Tray calls these endpoints from the kiosk print flow. They must
+        // not be redirected to the login/ACL page, otherwise QZ receives HTML
+        // instead of the PEM certificate or Base64 signature.
+        $this->Authentication->addUnauthenticatedActions(['login', 'qzCertificate', 'qzSign']); // Kondisi untuk mengakses halaman tanpa perlu auth
         //,'index','resetPassword'
         
         set_time_limit(0);
@@ -74,6 +77,15 @@ class AppController extends Controller
             ->exposeHeaders(['Link'])
             ->maxAge(300)
             ->build();
+
+        // QZ Tray must receive the raw PEM/signature response. Bypass the
+        // application's menu ACL for these two narrowly-scoped endpoints;
+        // qzSign still validates the request and only reads the server key.
+        $qzController = strtolower((string)$this->request->getParam('controller'));
+        $qzAction = (string)$this->request->getParam('action');
+        if ($qzController === 'polyclinicqueues' && in_array($qzAction, ['qzCertificate', 'qzSign'], true)) {
+            return;
+        }
             
         //Membuat hak akses pada setiap halaman
         $result = $this->Authentication->getResult();
@@ -457,6 +469,15 @@ class AppController extends Controller
               )
             );
 
+          // QZ Tray certificate/signature endpoints are called by the kiosk
+          // browser during printing and must not be blocked by menu ACL rules.
+          $canAccessQzTray = $getController === 'polyclinicqueues'
+            && in_array($getAction, ['qzCertificate', 'qzSign'], true);
+
+          $canAccessShiftChangeHelper = $getController === 'shiftchanges'
+            && in_array($getAction, ['getShiftLine', 'usersByDevision', 'shiftOptionsByDevision'], true)
+            && (!empty($resultCheck['add']) || !empty($resultCheck['index']));
+
           $hasDirectAccess = !empty($resultCheck[$getAction]);
           $hasRelatedAccess = $canAccessRegistrationHelper
             || $canAccessRegistrationView
@@ -485,7 +506,9 @@ class AppController extends Controller
             || $canAccessOrderDetail
             || $canAccessOrderPharmacy
             || $canAccessStockHelper
-            || $canAccessPurchaseHelper;
+            || $canAccessPurchaseHelper
+            || $canAccessQzTray
+            || $canAccessShiftChangeHelper;
 
           if (!$hasDirectAccess && !$hasRelatedAccess) {
             $jsonEndpointActions = [
