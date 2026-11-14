@@ -4,6 +4,9 @@ declare(strict_types=1);
 namespace App\Controller\Hr;
 
 use App\Controller\AppController;
+use Cake\Http\CallbackStream;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class ShiftChangesController extends AppController
 {
@@ -55,6 +58,58 @@ class ShiftChangesController extends AppController
             ],
         ]);
         $this->set(compact('shiftChanges', 'creatorUsers', 'filterCode', 'filterUser', 'filterDate'));
+    }
+
+    /** Export the currently filtered shift-change list to Excel. */
+    public function export()
+    {
+        $session = $this->getRequest()->getSession();
+        $auth = $session->read('Auth');
+        $currentUserId = (int)($auth['id'] ?? 0);
+        $rules = $this->Krs->_rule((string)($auth['rules'] ?? ''));
+        $shiftRules = $rules['shiftchanges'] ?? [];
+        if (($shiftRules['excel'] ?? 0) != 1) {
+            $this->Flash->error('Anda tidak berwenang melakukan export Tukar Jaga.');
+            return $this->redirect(['action' => 'index']);
+        }
+        $filterCode = trim((string)$this->request->getQuery('filterCode', ''));
+        $filterUser = $this->request->getQuery('filterUser');
+        $filterDate = $this->request->getQuery('filterDate');
+        $conditions = [];
+        if ($filterCode !== '') $conditions['ShiftChanges.code LIKE'] = '%' . $filterCode . '%';
+        if ($filterUser !== null && $filterUser !== '') $conditions['ShiftChanges.is_create'] = (int)$filterUser;
+        if (!empty($filterDate)) $conditions['ShiftChanges.requester_date'] = preg_match('/^\d{2}-\d{2}-\d{4}$/', $filterDate) ? $this->Krs->dateTo($filterDate) : $filterDate;
+        $query = $this->ShiftChanges->find('all', ['contain' => ['Requester', 'Requested', 'Menyetujui', 'Mengetahui'], 'order' => ['ShiftChanges.created' => 'DESC']])->where($conditions);
+        if (($shiftRules['viewAll'] ?? 0) != 1) {
+            if (($shiftRules['viewDevision'] ?? 0) == 1) {
+                $teamIds = array_filter(array_map('trim', explode(',', (string)($auth['user_team'] ?? ''))));
+                $teamIds[] = (string)$currentUserId;
+                $query->where(['ShiftChanges.is_create IN' => array_values(array_unique($teamIds))]);
+            } else $query->where(['ShiftChanges.is_create' => $currentUserId]);
+        }
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet()->setTitle('Tukar Jaga');
+        $headers = ['No', 'Nomor Dokumen', 'Yang Meminta', 'Yang Diminta', 'Tanggal', 'Pertukaran Shift', 'Menyetujui', 'Mengetahui', 'Dibatalkan'];
+        $sheet->fromArray($headers, null, 'A1');
+        $sheet->getStyle('A1:I1')->getFont()->setBold(true);
+        $sheet->getStyle('A1:I1')->getAlignment()->setHorizontal('center');
+        $rowNumber = 2; $no = 1;
+        foreach ($query->all() as $row) {
+            $approval = $row->approved ? (($row->menyetujui->name ?? '-') . ' (' . $row->approved->format('d-m-Y') . ')') : '-';
+            $knowing = $row->knowing ? (($row->mengetahui->name ?? '-') . ' (' . $row->knowing->format('d-m-Y') . ')') : '-';
+            $cancelled = ((int)$row->is_delete === 1 || $row->is_active === 'N') ? ((string)$row->delete_log ?: 'Ya') : '-';
+            $sheet->fromArray([$no++, (string)$row->code, (string)($row->requester->name ?? '-') . ' (' . ($row->requester_date ? $row->requester_date->format('d-m-Y') : '-') . ')', (string)($row->requested->name ?? '-') . ' (' . ($row->requested_date ? $row->requested_date->format('d-m-Y') : '-') . ')', $row->requester_date ? $row->requester_date->format('d-m-Y') : '-', (string)$row->requester_shift . ' menjadi ' . (string)$row->requester_shift_to . ' | ' . (string)$row->requested_shift . ' menjadi ' . (string)$row->requested_shift_to, $approval, $knowing, $cancelled], null, 'A' . $rowNumber++);
+        }
+        foreach (range('A', 'I') as $column) $sheet->getColumnDimension($column)->setAutoSize(true);
+        $writer = new Xlsx($spreadsheet);
+        $stream = new CallbackStream(function () use ($writer) { $writer->save('php://output'); });
+        return $this->response->withType('xlsx')->withHeader('Content-Disposition', 'attachment;filename="Tukar_Jaga-' . date('Ymd-His') . '.xlsx"')->withBody($stream);
+    }
+
+    /** Backward-compatible download action used by the export dropdown. */
+    public function excel()
+    {
+        return $this->export();
     }
 
     public function add()

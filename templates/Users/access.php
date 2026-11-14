@@ -664,6 +664,7 @@ $bankincomesXls = ($bankincomes['xls'] == 1) ? 'checked' : '';
     $shiftchangesViewDevision = (($shiftchanges['viewDevision'] ?? 0) == 1) ? 'checked' : '';
     $shiftchangesApprove = (($shiftchanges['approve'] ?? 0) == 1) ? 'checked' : '';
     $shiftchangesKnowing = (($shiftchanges['knowing'] ?? 0) == 1) ? 'checked' : '';
+    $shiftchangesExcel = (($shiftchanges['excel'] ?? 0) == 1) ? 'checked' : '';
 
     //Ijin Keluar Sementara
     $outpermits = $rules['outpermits'];
@@ -1027,6 +1028,8 @@ $bankincomesXls = ($bankincomes['xls'] == 1) ? 'checked' : '';
 
                 //Penugasan
                 echo $this->Form->control('Rules.assignments.getHistory', ['type' => 'hidden', 'value' =>  '1']);
+
+                //shiftchanges
                 echo $this->Form->control('Rules.shiftchanges.getShiftLine', ['type' => 'hidden', 'value' => '1']);
                 echo $this->Form->control('Rules.shiftchanges.usersByDevision', ['type' => 'hidden', 'value' => '1']);
 
@@ -4853,8 +4856,7 @@ $bankincomesXls = ($bankincomes['xls'] == 1) ? 'checked' : '';
                             </td>
                         </tr>
                         <tr>
-                            <tr>
-                                <td>Jadwal Shift</td>
+                            <td>Jadwal Shift</td>
                                 <td>
                                     <div class="col-md-12">
                                         <div class="form-check form-check-inline">
@@ -4901,7 +4903,8 @@ $bankincomesXls = ($bankincomes['xls'] == 1) ? 'checked' : '';
                                         </div>
                                     </div>
                                 </td>
-                            </tr>
+                        </tr>
+                        <tr>
                             <td>Tukar Jaga</td>
                             <td>
                                 <div class="col-md-12">
@@ -4944,6 +4947,10 @@ $bankincomesXls = ($bankincomes['xls'] == 1) ? 'checked' : '';
                                     <div class="form-check form-check-inline">
                                         <?php echo $this->Form->checkbox('Rules.shiftchanges.knowing', ['value' => 1, 'hiddenField' => true, 'checked' => $shiftchangesKnowing, 'class' => 'form-check-input']); ?>
                                         <label class="form-check-label">Mengetahui</label>
+                                    </div>
+                                    <div class="form-check form-check-inline">
+                                        <?php echo $this->Form->checkbox('Rules.shiftchanges.excel', ['value' => 1, 'hiddenField' => true, 'checked' => $shiftchangesExcel, 'class' => 'form-check-input']); ?>
+                                        <label class="form-check-label">Export Excel</label>
                                     </div>
                                 </div>
                             </td>

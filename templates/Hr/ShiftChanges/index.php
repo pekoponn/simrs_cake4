@@ -7,6 +7,15 @@
     <div class="panel-body">
         <div class="table-toolbar">
             <?= $this->Html->link('<i class="fa fa-plus"></i>', ['action' => 'add'], ['class' => 'btn btn-inverse', 'escape' => false, 'title' => 'Tambah Tukar Jaga']) ?>
+            <?php if (($checkUrl['shiftchanges']['excel'] ?? 0) == 1): ?>
+            <div class="btn-group dropdown">
+                <a href="javascript:void(0);" class="btn btn-success"><i class="fa fa-download"></i></a>
+                <a href="javascript:void(0);" class="btn btn-success dropdown-toggle" id="dropdownMenuButton" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><i class="fa fa-angle-down"></i></a>
+                <div class="dropdown-menu" aria-labelledby="dropdownMenuButton">
+                    <a class="dropdown-item" href="<?= $this->Url->build(['action' => 'excel', '?' => ['filterCode' => $filterCode, 'filterUser' => $filterUser, 'filterDate' => $filterDate]]) ?>">Excel</a>
+                </div>
+            </div>
+            <?php endif; ?>
         </div><br>
         <?= $this->Form->create(null, ['type' => 'get']) ?>
         <div class="panel-body bg-aqua m-b-15">
