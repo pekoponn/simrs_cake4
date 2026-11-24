@@ -97,7 +97,7 @@ class ShiftChangesController extends AppController
         foreach ($query->all() as $row) {
             $approval = $row->approved ? (($row->menyetujui->name ?? '-') . ' (' . $row->approved->format('d-m-Y') . ')') : '-';
             $knowing = $row->knowing ? (($row->mengetahui->name ?? '-') . ' (' . $row->knowing->format('d-m-Y') . ')') : '-';
-            $cancelled = ((int)$row->is_delete === 1 || $row->is_active === 'N') ? ((string)$row->delete_log ?: 'Ya') : '-';
+            $cancelled = (int)$row->is_cancel === 1 ? ((string)$row->cancel_reason ?: 'Ya') : '-';
             $sheet->fromArray([$no++, (string)$row->code, (string)($row->requester->name ?? '-') . ' (' . ($row->requester_date ? $row->requester_date->format('d-m-Y') : '-') . ')', (string)($row->requested->name ?? '-') . ' (' . ($row->requested_date ? $row->requested_date->format('d-m-Y') : '-') . ')', $row->requester_date ? $row->requester_date->format('d-m-Y') : '-', (string)$row->requester_shift . ' menjadi ' . (string)$row->requester_shift_to . ' | ' . (string)$row->requested_shift . ' menjadi ' . (string)$row->requested_shift_to, $approval, $knowing, $cancelled], null, 'A' . $rowNumber++);
         }
         foreach (range('A', 'I') as $column) $sheet->getColumnDimension($column)->setAutoSize(true);
@@ -128,7 +128,7 @@ class ShiftChangesController extends AppController
             ],
             'ShiftChanges.created >=' => $monthStart,
             'ShiftChanges.created <=' => $monthEnd,
-            'ShiftChanges.is_delete' => 0,
+            'ShiftChanges.is_cancel IS' => null,
         ])->count();
         $last = $this->ShiftChanges->find()->select(['id'])->order(['id' => 'DESC'])->first();
         $nextSequence = $last ? ((int)$last->id + 1) : 1;
@@ -268,7 +268,7 @@ class ShiftChangesController extends AppController
             $this->Flash->error('Anda tidak berwenang membatalkan tukar jaga ini.');
             return $this->redirect(['action' => 'index']);
         }
-        if ((int)$row->is_delete === 1 || $row->is_active === 'N') {
+        if ((int)$row->is_cancel === 1) {
             $this->Flash->error('Tukar jaga ini sudah dibatalkan.');
             return $this->redirect(['action' => 'index']);
         }
@@ -310,8 +310,8 @@ class ShiftChangesController extends AppController
                         }
                     }
                 }
-                $row->is_delete = 1; $row->is_active = 'N'; $row->is_update = $userId;
-                $row->delete_log = 'Dibatalkan oleh user ' . $userId . ' pada ' . date('Y-m-d H:i:s') . ' | Alasan: ' . $cancelReason;
+                $row->is_cancel = 1; $row->canceled = new \Cake\I18n\FrozenTime();
+                $row->cancel_reason = $cancelReason; $row->is_update = $userId;
                 $this->ShiftChanges->saveOrFail($row);
             });
             $this->Flash->success('Tukar jaga berhasil dibatalkan.');

@@ -232,6 +232,8 @@ function loadHistoryData() {
         info: true,
         searching: false, 
         scrollX: true,
+        // Samakan urutan awal tabel dengan urutan dari endpoint.
+        order: [[1, 'desc'], [3, 'desc']],
         ajax: {
             url: '<?= $this->Url->build(["prefix" => 'Hr', "controller" => "Absences", "action" => "getHistory"]) ?>',
             type: 'GET',

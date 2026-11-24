@@ -46,16 +46,15 @@
                 <tbody class="text-center bg-white">
                     <?php $no = 1;
                     foreach ($shiftChanges as $row): ?>
-                        <?php $isDeleted = (int)$row->is_delete === 1 || $row->is_active === 'N'; ?>
+                        <?php $isDeleted = (int)$row->is_cancel === 1; ?>
                         <tr class="<?= $isDeleted ? 'shift-change-deleted' : '' ?>" <?= $isDeleted ? ' style="background-color:#f8d7da;color:#842029;"' : '' ?>>
                             <td class="text-center"><?= $no++ ?></td>
                             <td>
                                 <?= h($row->code) ?>
                                 <?php if ($isDeleted): ?>
                                     <br><small class="text-danger"><strong>DIBATALKAN</strong></small>
-                                    <?php if (!empty($row->delete_log)): ?>
-                                        <?php $deleteReason = preg_replace('/^.*?\|\s*Alasan:\s*/i', '', (string)$row->delete_log); ?>
-                                        <br><small><strong>Alasan:</strong> <?= h($deleteReason) ?></small>
+                                    <?php if (!empty($row->cancel_reason)): ?>
+                                        <br><small><strong>Alasan:</strong> <?= h($row->cancel_reason) ?></small>
                                     <?php endif; ?>
                                 <?php endif; ?>
                             </td>
@@ -81,7 +80,7 @@
                                 <?php if (($checkUrl['shiftchanges']['knowing'] ?? 0) == 1 && $row->approved !== null && $row->knowing === null): ?>
                                     <?= $this->Krs->btn('knowing', ['action' => 'knowing', $row->id]) ?>
                                 <?php endif; ?>
-                                <?php if (($checkUrl['shiftchanges']['cancel'] ?? 0) == 1 && (int)$row->is_delete !== 1 && $row->is_active !== 'N'): ?>
+                                <?php if (($checkUrl['shiftchanges']['cancel'] ?? 0) == 1 && (int)$row->is_cancel !== 1): ?>
                                     <?= $this->Krs->btn('cancel', 'javascript:void(0)', $row->id) ?>
                                 <?php endif; ?>
                             </td>

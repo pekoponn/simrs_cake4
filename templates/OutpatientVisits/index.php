@@ -79,7 +79,7 @@ $spesialisPoli = [
 
     <div class="panel-body">
 
-        <div class="row m-b-10">
+        <div class="row m-b-10" style="display:flex; flex-wrap:nowrap;">
             <?php
             $cards = [
                 ['key' => 'total',       'label' => 'Total',       'val' => $summary['total'],       'bg' => '#1e3a5f', 'icon' => 'fa-users'],
@@ -89,7 +89,7 @@ $spesialisPoli = [
                 ['key' => 'done',        'label' => 'Selesai',     'val' => $summary['done'],        'bg' => '#495057', 'icon' => 'fa-check-circle'],
             ];
             foreach ($cards as $card): ?>
-                <div class="col-md-2 col-xs-4" style="padding:0 5px; margin-bottom:8px;">
+                <div class="col-md-2 col-xs-4 summary-card" style="padding:0 5px; margin-bottom:8px; flex:1 1 0;">
                     <div style="background:<?= $card['bg'] ?>; color:#fff; border-radius:8px;
                                 padding:12px 14px; text-align:center;">
                         <div id="summary-<?= $card['key'] ?>" style="font-size:22px; font-weight:800;"><?= $card['val'] ?></div>
@@ -99,31 +99,6 @@ $spesialisPoli = [
                     </div>
                 </div>
             <?php endforeach; ?>
-            <!-- Auto-refresh indicator -->
-            <div class="col-md-2 col-xs-4" style="padding:0 5px; margin-bottom:8px;">
-                <div class="auto-refresh-card">
-                    <div class="auto-refresh-actions">
-                        <button type="button"
-                                id="btn-refresh"
-                                class="btn-auto-refresh"
-                                title="Refresh sekarang">
-                            <i class="fa fa-sync-alt" id="icon-refresh"></i>
-                        </button>
-
-                        <button type="button"
-                                id="btn-toggle-auto-refresh"
-                                class="btn-auto-refresh btn-auto-refresh-stop"
-                                title="Matikan auto refresh">
-                            <i class="fa fa-pause" id="icon-auto-refresh-toggle"></i>
-                        </button>
-                    </div>
-
-                    <div style="font-size:10px; color:#6c757d; margin-top:2px;">
-                        <span id="auto-refresh-label">Auto</span>
-                        <span id="countdown">30</span>s
-                    </div>
-                </div>
-            </div>
         </div>
 
         <div class="poli-tabs" style="display:flex; align-items:stretch; gap:6px;">
@@ -270,7 +245,7 @@ $spesialisPoli = [
         </div>
 
         <!-- ── TOOLBAR TANGGAL ── -->
-        <div style="margin-bottom:10px; display:flex; gap:8px; align-items:center;">
+        <div style="margin-bottom:10px; display:flex; gap:8px; align-items:center; justify-content:space-between;">
             <span style="font-size:12px; color:#6c757d;">
                 <i class="fa fa-calendar-day"></i>
                 <?php if ($filterDateFrom === $filterDateTo): ?>
@@ -281,6 +256,10 @@ $spesialisPoli = [
                     <strong><?= $this->Krs->tanggalIndoLengkap($filterDateTo, false) ?></strong>
                 <?php endif; ?>
             </span>
+            <button type="button" id="btn-refresh" class="btn-auto-refresh" title="Refresh sekarang">
+                <i class="fa fa-sync-alt" id="icon-refresh"></i>
+                <span>Refresh</span>
+            </button>
         </div>
 
         <!-- ── TABEL ANTRIAN ── -->
@@ -516,6 +495,16 @@ $spesialisPoli = [
                                     ]
                                 ) ?>
 
+                                <?php if (!$isDone): ?>
+                                    <button type="button"
+                                            class="btn btn-xs btn-danger btn-selesai"
+                                            data-id="<?= $v->id ?>"
+                                            data-toggle="tooltip"
+                                            title="Akhiri tindakan / tandai kunjungan selesai">
+                                        <i class="fa fa-check"></i> Selesai
+                                    </button>
+                                <?php endif; ?>
+
                             </div>
                         </td>
 
@@ -675,6 +664,11 @@ $spesialisPoli = [
     padding:9px 10px;
     text-align:center;
 }
+.summary-card {
+    width: 20% !important;
+    max-width: 20% !important;
+    flex: 0 0 20% !important;
+}
 .auto-refresh-actions {
     display:flex;
     align-items:center;
@@ -682,13 +676,14 @@ $spesialisPoli = [
     gap:6px;
 }
 .btn-auto-refresh {
-    width:30px;
+    min-width:30px;
+    width:auto;
     height:26px;
     border:1px solid #d1d5db;
     background:#fff;
     color:#6c757d;
     border-radius:5px;
-    padding:0;
+    padding:0 10px;
     line-height:24px;
     text-align:center;
 }
@@ -754,6 +749,7 @@ $spesialisPoli = [
 <script>
 var PANGGIL_URL = '<?= $this->Url->build(['action' => 'panggil']) ?>';
 var DATANG_URL  = '<?= $this->Url->build(['action' => 'datang']) ?>';
+var SELESAI_URL = '<?= $this->Url->build(['action' => 'selesai']) ?>';
 
 // ── Update kartu ringkasan (Total/Menunggu/Dipanggil/Diperiksa/Selesai) ──────
 function bumpSummary(fromKey, toKey) {
@@ -989,80 +985,48 @@ $(document).on('click', '.btn-datang', function() {
     });
 });
 
-// ── Auto-refresh countdown ──────────────────────────────────
-var countdown = 30;
-var autoRefreshActive = true;
-var timer = null;
+// ── Tombol Selesai: akhiri tindakan kunjungan ───────────────
+$(document).on('click', '.btn-selesai', function() {
+    var $btn = $(this);
+    var id = $btn.data('id');
 
-function startAutoRefreshTimer() {
-    clearInterval(timer);
-
-    if (!autoRefreshActive) {
-        $('#auto-refresh-label').text('Off');
-        $('#countdown').text('--');
-        return;
-    }
-
-    timer = setInterval(function() {
-        countdown--;
-        $('#countdown').text(countdown);
-
-        if (countdown <= 0) {
-            clearInterval(timer);
-            location.reload();
+    Swal.fire({
+        title: 'Selesaikan tindakan?',
+        text: 'Kunjungan pasien akan ditandai sebagai selesai.',
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonText: 'Ya, selesaikan',
+        cancelButtonText: 'Batal',
+        confirmButtonColor: '#dc3545',
+        cancelButtonColor: '#6c757d'
+    }).then(function(result) {
+        if (!result.isConfirmed) {
+            return;
         }
-    }, 1000);
-}
 
-function stopAutoRefreshTimer() {
-    autoRefreshActive = false;
-    clearInterval(timer);
-    $('#auto-refresh-label').text('Off');
-    $('#countdown').text('--');
-    $('#btn-toggle-auto-refresh')
-        .removeClass('btn-auto-refresh-stop')
-        .addClass('btn-auto-refresh-play')
-        .attr('title', 'Nyalakan auto refresh');
-    $('#icon-auto-refresh-toggle')
-        .removeClass('fa-pause')
-        .addClass('fa-play');
-    $('.auto-refresh-card').addClass('auto-refresh-off');
-}
+        $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Menyimpan');
 
-function resumeAutoRefreshTimer() {
-    autoRefreshActive = true;
-    countdown = 30;
-    $('#auto-refresh-label').text('Auto');
-    $('#countdown').text(countdown);
-    $('#btn-toggle-auto-refresh')
-        .removeClass('btn-auto-refresh-play')
-        .addClass('btn-auto-refresh-stop')
-        .attr('title', 'Matikan auto refresh');
-    $('#icon-auto-refresh-toggle')
-        .removeClass('fa-play')
-        .addClass('fa-pause');
-    $('.auto-refresh-card').removeClass('auto-refresh-off');
-    startAutoRefreshTimer();
-}
-
-startAutoRefreshTimer();
-
-$('#btn-toggle-auto-refresh').on('click', function(e) {
-    e.preventDefault();
-    e.stopPropagation();
-
-    if (autoRefreshActive) {
-        stopAutoRefreshTimer();
-    } else {
-        resumeAutoRefreshTimer();
-    }
+        $.ajax({
+        url: SELESAI_URL + '/' + id,
+        method: 'POST',
+        data: { '_csrfToken': getCsrfToken() },
+        success: function() {
+            location.reload();
+        },
+        error: function() {
+            alert('Gagal mengakhiri tindakan pasien. Coba lagi.');
+            $btn.prop('disabled', false).html('<i class="fa fa-check"></i> Selesai');
+        }
+        });
+    });
 });
+
+// Auto-refresh dinonaktifkan sesuai permintaan; halaman hanya diperbarui lewat tombol manual.
 
 $('#btn-refresh').on('click', function(e) {
     e.preventDefault();
     e.stopPropagation();
 
-    clearInterval(timer);
     $('#icon-refresh').addClass('fa-spin');
     location.reload();
 });

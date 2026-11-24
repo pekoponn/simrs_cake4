@@ -142,7 +142,7 @@ class KrsHelper extends Helper
 		} elseif ($type == "delete") {
 			$btnAttribute = ['name' => '<i class="fa fa-trash-alt"></i>', 'color' => 'danger', 'title' => 'Hapus'];
 		} elseif ($type == "cancel") {
-			$btnAttribute = ['name' => '<i class="fa fa-ban"></i>', 'color' => 'lime', 'title' => 'Batal'];
+			$btnAttribute = ['name' => '<i class="fa fa-ban"></i>', 'color' => 'danger', 'title' => 'Batal'];
 		} elseif ($type == "download") {
 			$btnAttribute = ['name' => '<i class="fa fa-download"></i>', 'color' => 'primary', 'title' => 'Unduh'];
 		} elseif ($type == "print") {
@@ -179,6 +179,20 @@ class KrsHelper extends Helper
 					'data-placement' => 'top',
 					'data-original-title' => $btnAttribute['title'],
 					'id' => 'btn-preview' . $btnId,
+					'escape' => false,
+					'fullBase' => true
+				]
+			);
+		} elseif ($type == 'cancel' && $btnLink === 'javascript:void(0)') {
+			$view = $this->Html->link(
+				$btnAttribute['name'],
+				$btnLink,
+				[
+					'class' => 'btn btn-' . $btnAttribute['color'] . ' btn-sm m-r-5 p-l-15 p-r-15 btn-cancel-shift',
+					'data-id' => $btnId,
+					'data-toggle' => 'tooltip',
+					'data-placement' => 'top',
+					'data-original-title' => $btnAttribute['title'],
 					'escape' => false,
 					'fullBase' => true
 				]
@@ -264,6 +278,27 @@ class KrsHelper extends Helper
 		$result = (empty($data)) ? $view : $view[$data];
 		return $result;
 	}
+
+	public function shift ($data = null)
+    {
+        $view = array('P^07.00^14.00' => 'P(07.00-14.00)', 'S^14.00^21.00' => 'S(14.00-21.00)', 'M^21.00^07.00' => 'M(21.00-07.00)', 'PS^07.00^21.00' => 'PS(07.00-21.00)', 'SM^14.00^07.00' => 'SM(14.00-07.00)', 'MP^21.00^14.00' => 'MP(21.00-14.00)', 'P9^09.00^16.00' => 'P9(09.00-16.00)', 'S12^12.00^19.00' => 'S12(12.00-19.00)', 'OFF' => 'OFF', 'LM' => 'LM','PM^07.00^14.00^21.00^07.00' => 'PM(07.00-14.00 & 21.00-07.00');
+        $result = (empty($data)) ? $view : $view[$data];
+        return $result;
+    }
+
+	public function shift1 ($data = null)
+    {
+        $view = array('P^07.00^15.00' => 'P(07.00-15.00)', 'S^15.00^23.00' => 'S(15.00-23.00)', 'M^23.00^07.00' => 'M(23.00-07.00)', 'PS^07.00^23.00' => 'PS(07.00-23.00)', 'SM^15.00^07.00' => 'SM(15.00-07.00)', 'MP^23.00^15.00' => 'MP(23.00-15.00)', 'P9^09.00^17.00' => 'P9(09.00-17.00)', 'P11^11.00^19.00' => 'P11(11.00-19.00)', 'OFF' => 'OFF', 'P4^08.00^16.00' => 'P4(08.00-16.00)', 'S7^12.00^21.00' => 'S7(12.00-21.00)', 'LM' => 'LM', 'PM^07.00^15.00^23.00^07.00' => 'PM(07.00-15.00 & 23.00-07.00');
+        $result = (empty($data)) ? $view : $view[$data];
+        return $result;
+    }
+
+	public function shift2 ($data = null)
+    {
+        $view = array('P^05.00^13.00' => 'P(05.00-13.00)', 'S^13.00^21.00' => 'S(13.00-21.00)',  'P8^08.00^16.00' => 'P8(08.00-16.00)');
+        $result = (empty($data)) ? $view : $view[$data];
+        return $result;
+    }
 
 	public function workingHours($data = null)
 	{

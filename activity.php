@@ -2267,3 +2267,64 @@ ALTER TABLE users
 
 ALTER TABLE users
 	ADD COLUMN working_hours VARCHAR(255) NULL DEFAULT NULL AFTER zona;
+
+26/11/11
+
+CREATE TABLE `shift_change` (
+	`id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+	`requester_id` INT UNSIGNED NOT NULL,
+	`requested_id` INT UNSIGNED NOT NULL,
+	`requester_date` DATE NOT NULL,
+	`requested_date` DATE NOT NULL,
+	`requester_shift` VARCHAR(50) NOT NULL COLLATE 'utf8mb4_unicode_ci',
+	`requester_shift_to` VARCHAR(50) NOT NULL COLLATE 'utf8mb4_unicode_ci',
+	`requested_shift` VARCHAR(50) NOT NULL COLLATE 'utf8mb4_unicode_ci',
+	`requested_shift_to` VARCHAR(50) NOT NULL COLLATE 'utf8mb4_unicode_ci',
+	`reason` VARCHAR(255) NULL DEFAULT NULL COLLATE 'utf8mb4_unicode_ci',
+	`is_create` INT NOT NULL DEFAULT '0',
+	`created` DATETIME NULL DEFAULT NULL,
+	`is_update` INT NOT NULL DEFAULT '0',
+	`modified` DATETIME NULL DEFAULT NULL,
+	`is_delete` INT NOT NULL DEFAULT '0',
+	`deleted` DATETIME NULL DEFAULT NULL,
+	`delete_log` TEXT NULL DEFAULT NULL COLLATE 'utf8mb4_unicode_ci',
+	`is_active` ENUM('Y','N') NOT NULL DEFAULT 'Y' COLLATE 'utf8mb4_unicode_ci',
+	`is_log` TEXT NULL DEFAULT NULL COLLATE 'utf8mb4_unicode_ci',
+	PRIMARY KEY (`id`) USING BTREE
+)
+COLLATE='utf8mb4_unicode_ci'
+ENGINE=InnoDB
+;
+
+ALTER TABLE `shift_change`
+ADD COLUMN `is_create` INT NOT NULL DEFAULT 0 AFTER `reason`;
+
+ALTER TABLE `shift_change`
+ADD COLUMN `number` VARCHAR(100) NOT NULL AFTER `id`;
+
+RENAME TABLE `shift_change` TO `shift_changes`;
+
+ALTER TABLE `shift_changes`
+ADD COLUMN `devision` VARCHAR(100) NULL DEFAULT NULL
+AFTER `code`;
+
+ALTER TABLE `shift_changes`
+ADD COLUMN `devision_requested` VARCHAR(100) NULL DEFAULT NULL
+AFTER `devision`;
+
+26/12/11
+
+ALTER TABLE `shift_changes`
+	CHANGE COLUMN `code` `code` VARCHAR(100) NULL DEFAULT NULL COLLATE 'utf8mb4_unicode_ci' AFTER `id`;
+
+ALTER TABLE `shift_changes`
+ADD COLUMN `is_approve` INT NULL DEFAULT NULL,
+ADD COLUMN `status_approve` VARCHAR(5) NULL DEFAULT NULL,
+ADD COLUMN `approved` DATETIME NULL DEFAULT NULL,
+ADD COLUMN `is_knowing` INT NULL DEFAULT NULL,
+ADD COLUMN `status_knowing` VARCHAR(5) NULL DEFAULT NULL,
+ADD COLUMN `knowing` DATETIME NULL DEFAULT NULL;
+
+ALTER TABLE `shift_changes`
+ADD COLUMN `desc_approve` TEXT NULL DEFAULT NULL,
+ADD COLUMN `desc_knowing` TEXT NULL DEFAULT NULL;

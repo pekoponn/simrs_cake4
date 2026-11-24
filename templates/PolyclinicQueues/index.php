@@ -78,8 +78,9 @@ $currentQueueSession = date('H:i') > '14:00' ? 'afternoon' : 'morning';
 $today = date('Y-m-d');
 
 $canRegisterQueue = function ($queue) use ($currentQueueSession, $getQueueSession, $getQueueVisitDate, $today): bool {
-    return $getQueueVisitDate($queue) === $today
-        && $getQueueSession($queue) === $currentQueueSession;
+    // Sementara semua antrean masuk ke sesi pagi, termasuk data yang sebelumnya
+    // ditandai sebagai sesi sore.
+    return $getQueueVisitDate($queue) === $today;
 };
 
 $morningQueues = [];
@@ -94,6 +95,10 @@ foreach ($allQueues as $queue) {
 
     $morningQueues[] = $queue;
 }
+
+// Sesi sore sementara digabung ke tabel antrean pagi.
+$morningQueues = array_merge($morningQueues, $afternoonQueues);
+$afternoonQueues = [];
 ?>
 
 <?= $this->Krs->breadcrumb('Polyclinic Queue', 'Data Antrian') ?>
@@ -390,9 +395,10 @@ foreach ($allQueues as $queue) {
                 <button type="button" class="queue-session-tab-btn active" data-target="queue-pane-pagi">
                     <i class="fa fa-sun"></i> Antrian Pagi
                 </button>
-                <button type="button" class="queue-session-tab-btn" data-target="queue-pane-sore">
+                <!-- Sementara disembunyikan: MJKN Sore dan ONSITE Sore masuk ke antrean pagi. -->
+                <!-- <button type="button" class="queue-session-tab-btn" data-target="queue-pane-sore">
                     <i class="fa fa-cloud-sun"></i> Antrian Sore
-                </button>
+                </button> -->
             </div>
 
             <?= $this->Form->create(null, ['type' => 'get']) ?>
@@ -448,7 +454,7 @@ foreach ($allQueues as $queue) {
                 ]) ?>
             </div>
 
-            <div id="queue-pane-sore" class="queue-session-pane">
+            <!-- <div id="queue-pane-sore" class="queue-session-pane">
                 <?= $this->element('polyclinic_queue_index_table', [
                     'title' => 'Antrian Sore',
                     'queues' => $afternoonQueues,
@@ -458,7 +464,7 @@ foreach ($allQueues as $queue) {
                     'isReferralQueue' => $isReferralQueue,
                     'canRegisterQueue' => $canRegisterQueue,
                 ]) ?>
-            </div>
+            </div> -->
 
             <?php foreach ($allQueues as $queue): ?>
                 <?= $this->element('polyclinic_queue_index_modal', [

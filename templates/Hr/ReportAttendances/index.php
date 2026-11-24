@@ -235,7 +235,6 @@ function BindDataTable(){
 function exportExcel() {
     const dateRange = $('.daterange').val();
     const users = $('.users').val();
-
     let start_date = '';
     let end_date = '';
 

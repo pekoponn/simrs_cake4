@@ -237,7 +237,15 @@ class PatientAdmissionsController extends AppController
             }));
         }
 
-                usort($rows, function ($a, $b) {
+        usort($rows, function ($a, $b) {
+            $sortA = (string)($a->_sort ?? '');
+            $sortB = (string)($b->_sort ?? '');
+            $dateTimeComparison = strcmp($sortA, $sortB);
+
+            if ($dateTimeComparison !== 0) {
+                return $dateTimeComparison;
+            }
+
             return $this->compareQueueRowsByNumber($a, $b);
         });
 

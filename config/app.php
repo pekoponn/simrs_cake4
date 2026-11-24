@@ -183,11 +183,18 @@ return [
      */
     'Error' => [
         'errorLevel' => E_ALL,
-        'exceptionRenderer' => ExceptionRenderer::class,
+        // 'exceptionRenderer' => ExceptionRenderer::class,
+        // 'skipLog' => [],
+        // 'log' => true,
+        // 'trace' => true,
+        // 'ignoredDeprecationPaths' => [],
+        'ignoredDeprecationPaths' => [
+            'vendor/cakephp/debug_kit/config/routes.php',
+            'vendor/cakephp/cakephp/src/Routing/Router.php',
+        ],
         'skipLog' => [],
         'log' => true,
         'trace' => true,
-        'ignoredDeprecationPaths' => [],
     ],
 
     /*

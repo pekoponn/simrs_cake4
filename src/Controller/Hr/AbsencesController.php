@@ -508,7 +508,11 @@ class AbsencesController extends AppController
         // Pagination dan urutan data
         $query->limit($length)
             ->offset($start)
-            ->order(['Absences.date' => 'DESC']);
+            // Urutkan berdasarkan jam yang tampil: time_in untuk masuk,
+            // time_out untuk keluar. Jam terbesar ditampilkan lebih dulu.
+            ->order($query->newExpr(
+                'Absences.date DESC, COALESCE(Absences.time_in, Absences.time_out) DESC, Absences.id DESC'
+            ));
 
         // Ambil hasil query
         $data = $query->toArray();

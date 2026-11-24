@@ -1,0 +1,2 @@
+ALTER TABLE `shift_changes`
+MODIFY COLUMN `code` VARCHAR(100) NOT NULL;

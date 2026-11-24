@@ -184,7 +184,7 @@ var FACE_THRESHOLD = 50;
 const hasRadius = <?= $hasRadius ? 'true' : 'false' ?>;
 const officeLat = parseFloat("<?= $officeLat ?>");
 const officeLong = parseFloat("<?= $officeLong ?>");
-const officeRadius = 15; // radius dalam meter
+const officeRadius = 30; // radius dalam meter
 const hasEarlyLeave = <?= $hasEarlyLeave ? 'true' : 'false' ?>;
 const isDynamicUser = !hasRadius || hasEarlyLeave;
 

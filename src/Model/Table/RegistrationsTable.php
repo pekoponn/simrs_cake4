@@ -108,7 +108,7 @@ class RegistrationsTable extends Table
         }
 
         foreach ($this->nullableFields() as $field) {
-            if (array_key_exists($field, $data) && $data[$field] === '') {
+            if ($data->offsetExists($field) && $data[$field] === '') {
                 $data[$field] = null;
             }
         }

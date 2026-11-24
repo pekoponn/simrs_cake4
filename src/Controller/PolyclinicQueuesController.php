@@ -837,6 +837,8 @@ class PolyclinicQueuesController extends AppController
                     $queueNumber = $nextNumber;
                     $queueCode = $queue->code;
                     $queueVisitDate = $visitDate;
+
+                    // $this->printKioskReceipt($queueCode, $polyclinicName, (string)$visitDate);
                 }
             }
         }
@@ -851,6 +853,55 @@ class PolyclinicQueuesController extends AppController
         ));
     }
 
+    private function printKioskReceipt(string $queueCode, string $polyName, string $visitDate): bool
+    {
+        $ESC = "\x1B";
+        $GS  = "\x1D";
+
+        $data  = $ESC . "@";                    // init printer
+        $data .= $ESC . "a" . "\x01";           // rata tengah
+        $data .= $ESC . "E" . "\x01";           // bold on
+        $data .= $GS  . "!" . "\x11";           // font 2x2
+        $data .= "RS BHAKTI RAHAYU\n";
+        $data .= $GS  . "!" . "\x00";           // font normal
+        $data .= "Nomor Antrian Loket\n";
+        $data .= "--------------------------------\n";
+        $data .= $GS  . "!" . "\x44";           // font 5x5
+        $data .= $queueCode . "\n";
+        $data .= $GS  . "!" . "\x00";
+        $data .= "--------------------------------\n";
+        $data .= "TUJUAN POLI\n";
+        $data .= $GS  . "!" . "\x01";           // tinggi 2x
+        $data .= $polyName . "\n";
+        $data .= $GS  . "!" . "\x00";
+        $data .= $ESC . "E" . "\x00";           // bold off
+        $data .= "TANGGAL KUNJUNGAN\n";
+        $data .= date('d-m-Y', strtotime($visitDate)) . "\n";
+        $data .= "DICETAK\n";
+        $data .= date('d-m-Y H:i:s') . "\n";
+        $data .= "--------------------------------\n";
+        $data .= "Mohon simpan struk ini.\nTerima kasih.\n";
+        $data .= "\n\n\n";
+        // $data .= $GS . "V" . "\x00";            // potong kertas
+        $data .= $GS . "V" . "\x42" . "\x00";
+
+        $tmp = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'receipt_' . uniqid() . '.bin';
+        file_put_contents($tmp, $data);
+
+        // Nama share printer di Windows: POS-58
+        $output = [];
+        $code = 0;
+        exec('copy /B "' . $tmp . '" "\\\\localhost\\POS-58" 2>&1', $output, $code);
+        @unlink($tmp);
+
+        if ($code !== 0) {
+            \Cake\Log\Log::error('Gagal cetak struk kiosk: ' . implode(' ', $output));
+            return false;
+        }
+
+        return true;
+    }
+
     /** Kiosk ringkas untuk memilih sumber antrean dan sesi kunjungan. */
     public function kioskNew()
     {
@@ -861,14 +912,10 @@ class PolyclinicQueuesController extends AppController
             $sourceType = strtoupper(trim((string)$this->request->getData('queue_source')));
             $queueSession = (string)$this->request->getData('queue_session');
             $source = $sourceType === 'MJKN' ? self::SOURCE_MOBILE_JKN : ($sourceType === 'ONSITE' ? self::SOURCE_KIOSK : '');
-            $error = $this->getKioskQueueSessionError('Poli Umum', $queueSession);
-
-            // Kiosk New hanya melayani antrean untuk hari ini. Setelah sesi
-            // pagi lewat, tombol pagi menampilkan peringatan dan tidak
-            // dialihkan menjadi antrean untuk hari berikutnya.
-            if ($error === null && $queueSession === self::QUEUE_SESSION_MORNING && date('H:i') > '14:00') {
-                $error = 'Waktu antrean pagi sudah terlewat. Silakan pilih antrean sore.';
-            }
+            // Kiosk New sementara hanya menyediakan sesi pagi tanpa batasan waktu.
+            $error = $queueSession === self::QUEUE_SESSION_MORNING
+                ? null
+                : 'Sesi antrean tidak valid.';
 
             if ($source === '' || $error !== null) {
                 $this->Flash->error(__($error ?: 'Jenis antrean tidak valid.'));
@@ -891,6 +938,8 @@ class PolyclinicQueuesController extends AppController
                 if ($this->PolyclinicQueues->save($queue)) {
                     $queueCode = $queue->code;
                     $queueVisitDate = $visitDate;
+
+                    // $this->printKioskReceipt($queueCode, '', (string)$visitDate);
                 } else {
                     $this->Flash->error(__('Nomor antrean gagal dibuat.'));
                 }
@@ -899,6 +948,40 @@ class PolyclinicQueuesController extends AppController
 
         $this->set(compact('queueCode', 'queueVisitDate'));
         $this->viewBuilder()->setTemplate('kiosk_new');
+    }
+
+    /** Public QZ Tray certificate; the private key never leaves the server. */
+    public function qzCertificate()
+    {
+        $path = (string)env('QZ_CERTIFICATE_PATH', WWW_ROOT . 'files' . DS . 'qztray' . DS . 'digital-certificate.txt');
+        if (!is_file($path) || !is_readable($path)) {
+            return $this->response->withStatus(404)->withType('text/plain')->withStringBody('QZ certificate is not configured.');
+        }
+
+        return $this->response->withType('text/plain')->withStringBody((string)file_get_contents($path));
+    }
+
+    /** Sign the exact request string supplied by qz-tray.js using SHA-512. */
+    public function qzSign()
+    {
+        $body = (string)$this->request->getBody()->getContents();
+        if ($body === '' && $this->request->getData('request') !== null) {
+            $body = (string)$this->request->getData('request');
+        }
+        if (trim($body) === '' || strlen($body) > 10000) {
+            return $this->response->withStatus(400)->withType('text/plain')->withStringBody('Invalid signing request.');
+        }
+
+        $keyPath = (string)env('QZ_PRIVATE_KEY_PATH', CONFIG . 'qztray' . DS . 'private-key.pem');
+        if (!is_file($keyPath) || !is_readable($keyPath)) {
+            return $this->response->withStatus(503)->withType('text/plain')->withStringBody('QZ signing key is not configured.');
+        }
+        $privateKey = openssl_pkey_get_private((string)file_get_contents($keyPath));
+        if ($privateKey === false || !openssl_sign($body, $signature, $privateKey, OPENSSL_ALGO_SHA512)) {
+            return $this->response->withStatus(500)->withType('text/plain')->withStringBody('Unable to sign QZ request.');
+        }
+
+        return $this->response->withType('text/plain')->withStringBody(base64_encode($signature));
     }
 
 private function getPolyclinicButtonData(?string $visitDate = null): array

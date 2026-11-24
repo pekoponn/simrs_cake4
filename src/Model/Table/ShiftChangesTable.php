@@ -33,6 +33,9 @@ class ShiftChangesTable extends Table
         $validator->scalar('requested_shift')->maxLength('requested_shift', 50)->notEmptyString('requested_shift');
         $validator->scalar('requested_shift_to')->maxLength('requested_shift_to', 50)->notEmptyString('requested_shift_to');
         $validator->scalar('reason')->maxLength('reason', 255)->allowEmptyString('reason');
+        $validator->integer('is_cancel')->allowEmptyString('is_cancel');
+        $validator->dateTime('canceled')->allowEmptyDateTime('canceled');
+        $validator->scalar('cancel_reason')->maxLength('cancel_reason', 255)->allowEmptyString('cancel_reason');
         $validator->integer('is_create')->allowEmptyString('is_create');
         $validator->integer('created_by')->allowEmptyString('created_by');
         $validator->integer('is_update')->allowEmptyString('is_update');

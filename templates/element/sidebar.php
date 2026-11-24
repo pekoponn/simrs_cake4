@@ -681,7 +681,7 @@ $reportattendances = (isset($checkUrl['reportattendances'])) ? $checkUrl['report
 									) ?>
 								</li>
 								<?php if (!empty($outpatientVisit['doctorQueue'])): ?><li <?= ($getController == 'outpatientvisits' && $action == 'doctorQueue') ? ' class="active"' : '' ?>>
-									<?= $this->Html->link('Menu Dokter - Daftar Pasien', ['controller' => 'OutpatientVisits', 'action' => 'doctorQueue'], ['fullBase' => true]) ?>
+									<?= $this->Html->link('Panggilan Poli', ['controller' => 'OutpatientVisits', 'action' => 'doctorQueue'], ['fullBase' => true]) ?>
 								</li>
 								<?php endif; ?>
 							<?php

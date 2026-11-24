@@ -82,6 +82,16 @@ $routes->scope('/', function (RouteBuilder $builder) {
         ['_method' => 'POST']
     );
     $builder->connect(
+        '/polyclinic-queues/qz-certificate',
+        ['controller' => 'PolyclinicQueues', 'action' => 'qzCertificate'],
+        ['_method' => 'GET']
+    );
+    $builder->connect(
+        '/polyclinic-queues/qz-sign',
+        ['controller' => 'PolyclinicQueues', 'action' => 'qzSign'],
+        ['_method' => 'POST']
+    );
+    $builder->connect(
         '/outpatient-visit-emr/save-anatomy/:visit_id',
         ['controller' => 'OutpatientVisitEmr', 'action' => 'saveAnatomy'],
         ['_method' => 'POST', 'pass' => ['visit_id'], 'visit_id' => '\d+']
@@ -104,14 +114,19 @@ $routes->scope('/', function (RouteBuilder $builder) {
 });
 
 //prefix Accounting 
-Router::prefix('acc', function (RouteBuilder $routes) {
+$routes->prefix('acc', function (RouteBuilder $routes) {
     $routes->connect('/', ['controller' => 'Acc', 'action' => 'index']);
     $routes->fallbacks(DashedRoute::class);
 });
 
 // prefix HR
-Router::prefix('hr', function (RouteBuilder $routes) {
-    $routes->connect('/', ['controller' => 'Hr', 'action' => 'index']);
+// Router::prefix('hr', function (RouteBuilder $routes) {
+//     $routes->connect('/', ['controller' => 'Hr', 'action' => 'index']);
+//     $routes->fallbacks(DashedRoute::class);
+// });
+// prefix HRGA
+$routes->prefix('hr', function (RouteBuilder $routes) {
+    $routes->connect('/', ['controller' => 'hr', 'action' => 'index']);
     $routes->fallbacks(DashedRoute::class);
 });
 
@@ -146,7 +161,7 @@ Router::prefix('hr', function (RouteBuilder $routes) {
 // });
 
 // prefix Master 
-Router::prefix('master', function (RouteBuilder $routes) {
+$routes->prefix('master', function (RouteBuilder $routes) {
     $routes->connect('/', ['controller' => 'Master', 'action' => 'index']);
     $routes->fallbacks(DashedRoute::class);
 });

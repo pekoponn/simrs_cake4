@@ -656,7 +656,7 @@ $todayLabel = date('d F Y');
         display: none;
     }
 
-    @media print {
+    /* @media print {
         body * {
             visibility: hidden;
         }
@@ -678,7 +678,99 @@ $todayLabel = date('d F Y');
             size: 58mm auto;
             margin: 0;
         }
+    } */
+    @media print {
+    /* @page {
+        size: 58mm auto;
+        margin: 0;
+    } */
+
+    body.kiosk-mode > *:not(#page-container),
+    .kiosk-page > *:not(.print-receipt),
+    .kiosk-shell,
+    .queue-modal {
+        display: none !important;
     }
+
+    html, body, .kiosk-mode #page-container, .kiosk-mode #content.content, .kiosk-page {
+        width: 58mm !important;
+        height: auto !important;
+        overflow: visible !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #fff !important;
+    }
+
+    /* Hilangkan dari layout (bukan hanya disembunyikan) */
+    .kiosk-page .kiosk-shell,
+    .queue-modal,
+    #header, #sidebar, #footer {
+        display: none !important;
+    }
+
+    .print-receipt {
+        display: block !important;
+        position: static !important;
+        width: 54mm !important;
+        max-width: 54mm !important;
+        margin: 0 auto !important;
+        padding: 2mm !important;
+        box-sizing: border-box !important;
+        font-family: "Courier New", monospace !important;
+        font-size: 12px !important;
+        line-height: 1.3 !important;
+        color: #000 !important;
+        background: #fff !important;
+        text-align: center !important;
+        page-break-after: avoid;
+        page-break-inside: avoid;
+    }
+
+    .print-receipt-code {
+        font-size: 52px !important;
+        font-weight: 900 !important;
+        text-align: center !important;
+        line-height: 1.1 !important;
+        margin: 8px 0 !important;
+        letter-spacing: 0 !important;
+        white-space: nowrap !important;
+    }
+    .print-receipt-title {
+        font-size: 20px !important;
+        font-weight: 900 !important;
+        text-align: center !important;
+        margin: 0 0 2px !important;
+    }
+    .print-receipt-sub {
+        font-size: 12px !important;
+        text-align: center !important;
+        margin: 0 0 6px !important;
+    }
+    .print-receipt-divider {
+        border-top: 1px dashed #000 !important;
+        margin: 5px 0 !important;
+    }
+    .print-receipt-label {
+        font-size: 11px !important;
+        text-align: center !important;
+        text-transform: uppercase;
+        margin: 5px 0 2px !important;
+    }
+
+    .print-receipt-value {
+        font-size: 14px !important;
+        font-weight: 700 !important;
+        text-align: center !important;
+        margin: 0 0 3px !important;
+        overflow-wrap: anywhere !important;
+    }
+
+    .print-receipt-footer {
+        font-size: 11px !important;
+        text-align: center !important;
+        margin-top: 8px !important;
+    }
+}
 
     .print-receipt-center {
         text-align: center;
@@ -937,6 +1029,11 @@ $todayLabel = date('d F Y');
                 queueModal.remove();
             }
 
+            var receipt = document.querySelector('.print-receipt');
+            if (receipt) {
+                receipt.style.display = 'none';
+            }
+
             resetSelection();
 
             if (window.history.replaceState) {
@@ -974,6 +1071,29 @@ $todayLabel = date('d F Y');
 
         if (queueModal) {
             setTimeout(function () {
+                var receipt = document.querySelector('.print-receipt');
+                if (receipt) {
+                    // Ukur struk dalam kondisi terlihat, di luar alur layout
+                    var prev = receipt.getAttribute('style') || '';
+                    receipt.style.cssText =
+                        'display:block;position:absolute;left:-9999px;top:0;' +
+                        'width:54mm;padding:2mm;box-sizing:border-box;' +
+                        'font-family:"Courier New",monospace;line-height:1.3;';
+                    var heightPx = receipt.getBoundingClientRect().height;
+                    receipt.setAttribute('style', prev);
+
+                    // Konversi px -> mm, lalu beri sedikit ruang potong (3mm)
+                    var heightMm = Math.ceil(heightPx * 25.4 / 96) + 3;
+
+                    var pageStyle = document.getElementById('queue-print-page-size');
+                    if (!pageStyle) {
+                        pageStyle = document.createElement('style');
+                        pageStyle.id = 'queue-print-page-size';
+                        document.head.appendChild(pageStyle);
+                    }
+                    pageStyle.textContent =
+                        '@page { size: 58mm ' + heightMm + 'mm; margin: 0; }';
+                }
                 window.print();
             }, 400);
 

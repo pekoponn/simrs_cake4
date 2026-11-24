@@ -108,6 +108,13 @@ class Application extends BaseApplication implements AuthenticationServiceProvid
             if ($controller === 'OutpatientVisitEmr' && $action === 'simpanKajianAwal') {
                 return true;
             }
+            // qz-tray.js sends the exact string-to-sign as text/plain. It
+            // cannot attach CakePHP's form CSRF token, so exempt only this
+            // narrowly scoped signing action (request validation remains in
+            // PolyclinicQueuesController::qzSign()).
+            if ($controller === 'PolyclinicQueues' && $action === 'qzSign') {
+                return true;
+            }
             return false;
         });
         

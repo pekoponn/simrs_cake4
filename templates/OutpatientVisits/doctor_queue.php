@@ -12,6 +12,8 @@ $statusLabel = ['waiting' => 'Menunggu', 'called' => 'Dipanggil', 'in_progress' 
     .doctor-queue-actions { display:flex; gap:7px; justify-content:flex-end; flex-wrap:wrap; }
     .doctor-queue-filter { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
     .doctor-queue-filter .select2-container { min-width:280px; }
+    .doctor-queue-filter-hint { flex-basis:100%; margin-left:0; margin-top:-2px; color:#6b7280; font-size:12px; }
+    .doctor-queue-filter-hint i { color:#3498db; margin-right:4px; }
     @media(max-width:700px) { .doctor-queue-actions { justify-content:flex-start; margin-top:12px; } }
 </style>
 
@@ -28,7 +30,8 @@ $statusLabel = ['waiting' => 'Menunggu', 'called' => 'Dipanggil', 'in_progress' 
                     <option value="<?= h($poliValue) ?>"<?= $polyclinic === $poliValue ? ' selected' : '' ?>><?= h($poliLabel) ?></option>
                 <?php endforeach; ?>
             </select>
-            <button class="btn btn-default" type="submit"><i class="fa fa-search"></i> Tampilkan</button>
+            <small class="doctor-queue-filter-hint"><i class="fa fa-info-circle"></i> Pilih poli untuk menampilkan data pasien sesuai poli.</small>
+            <!-- Data dimuat otomatis saat poli dipilih. -->
         </form>
 
         <?php if (!$visits->count()): ?>
@@ -142,6 +145,12 @@ $(function () {
         width: '280px',
         placeholder: 'Pilih poli',
         allowClear: false
+    });
+
+    $('#doctor-queue-poli').on('change', function () {
+        if (this.value) {
+            this.form.submit();
+        }
     });
 });
 </script>
