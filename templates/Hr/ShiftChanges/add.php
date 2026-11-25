@@ -121,7 +121,8 @@
         $('.tanggal').datepicker({
             autoclose: true,
             format: 'dd-mm-yyyy',
-            todayHighlight: true
+            todayHighlight: true,
+            startDate: new Date()
         });
         $('.select2Form').select2({
             width: '100%'

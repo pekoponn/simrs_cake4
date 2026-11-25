@@ -118,18 +118,9 @@ class ShiftChangesController extends AppController
         $currentUserId = $this->getCurrentUserId();
         $currentUser = $currentUserId ? $this->Users->get($currentUserId) : null;
         $months = [1=>'Januari', 2=>'Februari', 3=>'Maret', 4=>'April', 5=>'Mei', 6=>'Juni', 7=>'Juli', 8=>'Agustus', 9=>'September', 10=>'Oktober', 11=>'November', 12=>'Desember'];
-        $noteMonth = $months[(int)date('n')];
-        $monthStart = date('Y-m-01 00:00:00');
-        $monthEnd = date('Y-m-t 23:59:59');
-        $noteCount = $this->ShiftChanges->find()->where([
-            'OR' => [
-                'ShiftChanges.is_create' => $currentUserId,
-                'ShiftChanges.requested_id' => $currentUserId,
-            ],
-            'ShiftChanges.created >=' => $monthStart,
-            'ShiftChanges.created <=' => $monthEnd,
-            'ShiftChanges.is_cancel IS' => null,
-        ])->count();
+        [$cutoffStart] = $this->cutoffRange();
+        $noteMonth = $months[(int)$cutoffStart->format('n')];
+        $noteCount = $this->countCutoffChanges($currentUserId);
         $last = $this->ShiftChanges->find()->select(['id'])->order(['id' => 'DESC'])->first();
         $nextSequence = $last ? ((int)$last->id + 1) : 1;
         $previewNumber = str_pad((string)$nextSequence, 5, '0', STR_PAD_LEFT) . '/TUKARJAGA/HRD-GA/' . date('m/Y');
@@ -145,6 +136,22 @@ class ShiftChangesController extends AppController
                     $data[$field] = $this->Krs->dateTo($data[$field]);
                 }
             }
+            $maxPerCutoff = 5;
+            $today = new \DateTimeImmutable('today');
+            $requesterDate = !empty($data['requester_date']) ? \DateTimeImmutable::createFromFormat('Y-m-d', (string)$data['requester_date']) : false;
+            if (!$requesterDate || $requesterDate < $today) {
+                $this->Flash->error('Tanggal requester tidak boleh lebih kecil dari hari ini.');
+                return $this->redirect(['action' => 'add']);
+            }
+            if ($this->countCutoffChanges($currentUserId, $data['requester_date']) >= $maxPerCutoff) {
+                $this->Flash->error('Anda sudah melakukan tukar jaga 5 kali pada periode cut-off tanggal tersebut.');
+                return $this->redirect(['action' => 'add']);
+            }
+            $requestedId = (int)($data['requested_id'] ?? 0);
+            if ($requestedId && $this->countCutoffChanges($requestedId, $data['requester_date']) >= $maxPerCutoff) {
+                $this->Flash->error('Pegawai yang diminta sudah melakukan tukar jaga 5 kali pada periode cut-off tanggal tersebut.');
+                return $this->redirect(['action' => 'add']);
+            }
             $shiftChange = $this->ShiftChanges->patchEntity($shiftChange, $data);
             if ($this->ShiftChanges->save($shiftChange)) {
                 $this->Flash->success('Data tukar jaga berhasil disimpan.');
@@ -159,6 +166,38 @@ class ShiftChangesController extends AppController
             'order' => ['Users.name' => 'ASC'],
         ]);
         $this->set(compact('shiftChange', 'users', 'previewNumber', 'currentUserId', 'noteMonth', 'noteCount'));
+    }
+
+    private function cutoffRange(?string $refDate = null): array
+    {
+        $reference = $refDate ? new \DateTimeImmutable($refDate) : new \DateTimeImmutable('today');
+        if ((int)$reference->format('d') >= 11) {
+            $start = $reference->setDate((int)$reference->format('Y'), (int)$reference->format('m'), 11)->setTime(0, 0, 0);
+            $end = $start->modify('+1 month')->setDate((int)$start->modify('+1 month')->format('Y'), (int)$start->modify('+1 month')->format('m'), 10)->setTime(23, 59, 59);
+        } else {
+            $end = $reference->setDate((int)$reference->format('Y'), (int)$reference->format('m'), 10)->setTime(23, 59, 59);
+            $start = $end->modify('-1 month')->setDate((int)$end->modify('-1 month')->format('Y'), (int)$end->modify('-1 month')->format('m'), 11)->setTime(0, 0, 0);
+        }
+        return [$start, $end];
+    }
+
+    private function countCutoffChanges(int $userId, ?string $refDate = null): int
+    {
+        [$start, $end] = $this->cutoffRange($refDate);
+        return $this->ShiftChanges->find()->where([
+            'OR' => [
+                'ShiftChanges.is_create' => $userId,
+                'ShiftChanges.requested_id' => $userId,
+            ],
+            'ShiftChanges.requester_date >=' => $start->format('Y-m-d'),
+            'ShiftChanges.requester_date <=' => $end->format('Y-m-d'),
+            'AND' => [
+                'OR' => [
+                    'ShiftChanges.is_cancel IS' => null,
+                    'ShiftChanges.is_cancel' => 0,
+                ],
+            ],
+        ])->count();
     }
 
     public function view($id = null)
