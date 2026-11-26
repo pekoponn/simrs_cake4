@@ -18,6 +18,7 @@ class ShiftChangesTable extends Table
         $this->belongsTo('Requested', ['className' => 'Users', 'foreignKey' => 'requested_id']);
         $this->belongsTo('Menyetujui', ['className' => 'Users', 'foreignKey' => 'is_approve']);
         $this->belongsTo('Mengetahui', ['className' => 'Users', 'foreignKey' => 'is_knowing']);
+        $this->belongsTo('Pembuat', ['className' => 'Users', 'foreignKey' => 'created_by']);
     }
 
     public function validationDefault(Validator $validator): Validator

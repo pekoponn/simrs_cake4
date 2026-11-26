@@ -475,8 +475,8 @@ class AppController extends Controller
             && in_array($getAction, ['qzCertificate', 'qzSign'], true);
 
           $canAccessShiftChangeHelper = $getController === 'shiftchanges'
-            && in_array($getAction, ['getShiftLine', 'usersByDevision', 'shiftOptionsByDevision'], true)
-            && (!empty($resultCheck['add']) || !empty($resultCheck['index']));
+            && in_array($getAction, ['getShiftLine', 'usersByDevision', 'countCutoffChangesByUser', 'shiftOptionsByDevision'], true)
+            && (!empty($resultCheck['add']) || !empty($resultCheck['add_headunit']) || !empty($resultCheck['index']));
 
           $hasDirectAccess = !empty($resultCheck[$getAction]);
           $hasRelatedAccess = $canAccessRegistrationHelper

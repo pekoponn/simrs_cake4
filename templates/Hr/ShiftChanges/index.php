@@ -7,8 +7,11 @@
     <div class="panel-body">
         <div class="table-toolbar">
             <?= $this->Html->link('<i class="fa fa-plus"></i>', ['action' => 'add'], ['class' => 'btn btn-inverse', 'escape' => false, 'title' => 'Tambah Tukar Jaga']) ?>
+            <?php if (($checkUrl['shiftchanges']['add_headunit'] ?? 0) == 1): ?>
+            <?= $this->Html->link('<i class="fa fa-plus"></i> Form Kepala Unit', ['action' => 'add_headunit'], ['class' => 'btn btn-blue m-l-10', 'escape' => false, 'title' => 'Tambah Tukar Jaga Untuk Kepala Unit']) ?>
+            <?php endif; ?>
             <?php if (($checkUrl['shiftchanges']['excel'] ?? 0) == 1): ?>
-            <div class="btn-group dropdown">
+            <div class="btn-group dropdown pull-right">
                 <a href="javascript:void(0);" class="btn btn-success"><i class="fa fa-download"></i></a>
                 <a href="javascript:void(0);" class="btn btn-success dropdown-toggle" id="dropdownMenuButton" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><i class="fa fa-angle-down"></i></a>
                 <div class="dropdown-menu" aria-labelledby="dropdownMenuButton">
@@ -38,6 +41,7 @@
                         <th>Yang Diminta</th>
                         <th>Tanggal</th>
                         <th>Pertukaran Shift</th>
+                        <th>Pembuat</th>
                         <th>Menyetujui</th>
                         <th>Mengetahui</th>
                         <th>Actions</th>
@@ -62,6 +66,11 @@
                             <td><?= h($row->requested->name ?? '-') ?><br><small><?= h($row->requested_date ? $row->requested_date->format('d-m-Y') : '-') ?></small></td>
                             <td class="text-center"><?= h($row->requester_date ? $row->requester_date->format('d M Y') : '-') ?></td>
                             <td><?= h($row->requester_shift) ?> menjadi <?= h($row->requester_shift_to) ?><br><?= h($row->requested_shift) ?> menjadi <?= h($row->requested_shift_to) ?></td>
+                            <td>
+                                <?php $creator = $row->pembuat; ?>
+                                <?= h($creator->name ?? '-') ?><br>
+                                <small><?= h($creator->staff ?? '-') ?><br><?= h($creator->devision ?? '-') ?></small>
+                            </td>
                             <td class="text-center">
                                 <?php if ($row->status_approve === 'Y'): ?><i class="fa fa-check text-success"></i><br><?php elseif ($row->status_approve === 'N'): ?><i class="fa fa-times text-danger"></i><br><?php endif; ?>
                                 <?= $row->approved === null ? ' - ' : '<b>' . h($row->menyetujui->name ?? '-') . '</b><br>(' . h($row->approved->format('d-m-Y')) . ')' ?>
@@ -74,10 +83,10 @@
                                 <?php if (($checkUrl['shiftchanges']['view'] ?? 0) == 1): ?>
                                     <?= $this->Krs->btn('preview', 'javascript:void(0)', $row->id, 'set_dtl') ?>
                                 <?php endif; ?>
-                                <?php if (($checkUrl['shiftchanges']['approve'] ?? 0) == 1 && $row->approved === null): ?>
+                                <?php if ((int)$row->is_cancel !== 1 && ($checkUrl['shiftchanges']['approve'] ?? 0) == 1 && $row->approved === null): ?>
                                     <?= $this->Krs->btn('approve', ['action' => 'approve', $row->id]) ?>
                                 <?php endif; ?>
-                                <?php if (($checkUrl['shiftchanges']['knowing'] ?? 0) == 1 && $row->approved !== null && $row->knowing === null): ?>
+                                <?php if ((int)$row->is_cancel !== 1 && ($checkUrl['shiftchanges']['knowing'] ?? 0) == 1 && $row->approved !== null && $row->knowing === null): ?>
                                     <?= $this->Krs->btn('knowing', ['action' => 'knowing', $row->id]) ?>
                                 <?php endif; ?>
                                 <?php if (($checkUrl['shiftchanges']['cancel'] ?? 0) == 1 && (int)$row->is_cancel !== 1): ?>

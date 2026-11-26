@@ -10,6 +10,16 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class ShiftChangesController extends AppController
 {
+    public function beforeFilter(\Cake\Event\EventInterface $event)
+    {
+        // DashedRoute converts add-headunit to camelCase; keep the module's
+        // underscore action name for dispatch and its permission check.
+        if (\Cake\Utility\Inflector::underscore((string)$this->request->getParam('action')) === 'add_headunit') {
+            $this->setRequest($this->request->withParam('action', 'add_headunit'));
+        }
+        parent::beforeFilter($event);
+    }
+
     public function initialize(): void
     {
         parent::initialize();
@@ -34,7 +44,7 @@ class ShiftChangesController extends AppController
         if ($filterUser !== null && $filterUser !== '') $conditions['ShiftChanges.is_create'] = (int)$filterUser;
         if (!empty($filterDate)) $conditions['ShiftChanges.requester_date'] = preg_match('/^\d{2}-\d{2}-\d{4}$/', $filterDate) ? $this->Krs->dateTo($filterDate) : $filterDate;
         $query = $this->ShiftChanges->find('all', [
-            'contain' => ['Requester', 'Requested', 'Menyetujui', 'Mengetahui'],
+            'contain' => ['Requester', 'Requested', 'Pembuat', 'Menyetujui', 'Mengetahui'],
             'order' => ['ShiftChanges.created' => 'DESC'],
         ])->where($conditions);
         // Follow the HR modules: kepala unit sees the requests from users in
@@ -79,7 +89,7 @@ class ShiftChangesController extends AppController
         if ($filterCode !== '') $conditions['ShiftChanges.code LIKE'] = '%' . $filterCode . '%';
         if ($filterUser !== null && $filterUser !== '') $conditions['ShiftChanges.is_create'] = (int)$filterUser;
         if (!empty($filterDate)) $conditions['ShiftChanges.requester_date'] = preg_match('/^\d{2}-\d{2}-\d{4}$/', $filterDate) ? $this->Krs->dateTo($filterDate) : $filterDate;
-        $query = $this->ShiftChanges->find('all', ['contain' => ['Requester', 'Requested', 'Menyetujui', 'Mengetahui'], 'order' => ['ShiftChanges.created' => 'DESC']])->where($conditions);
+        $query = $this->ShiftChanges->find('all', ['contain' => ['Requester', 'Requested', 'Pembuat', 'Menyetujui', 'Mengetahui'], 'order' => ['ShiftChanges.created' => 'DESC']])->where($conditions);
         if (($shiftRules['viewAll'] ?? 0) != 1) {
             if (($shiftRules['viewDevision'] ?? 0) == 1) {
                 $teamIds = array_filter(array_map('trim', explode(',', (string)($auth['user_team'] ?? ''))));
@@ -127,6 +137,7 @@ class ShiftChangesController extends AppController
         if ($this->request->is('post')) {
             $data = $this->request->getData();
             $data['is_create'] = $currentUserId;
+            $data['created_by'] = $currentUserId;
             $data['devision'] = $currentUser->devision ?? null;
             $last = $this->ShiftChanges->find()->select(['id'])->order(['id' => 'DESC'])->first();
             $sequence = $last ? ((int)$last->id + 1) : 1;
@@ -134,6 +145,13 @@ class ShiftChangesController extends AppController
             foreach (['requester_date', 'requested_date'] as $field) {
                 if (!empty($data[$field])) {
                     $data[$field] = $this->Krs->dateTo($data[$field]);
+                }
+            }
+            // Head-unit requests store only the shift code; the time range is
+            // resolved later when the approved change is applied to the roster.
+            foreach (['requester_shift', 'requester_shift_to', 'requested_shift', 'requested_shift_to'] as $field) {
+                if (isset($data[$field]) && is_string($data[$field])) {
+                    $data[$field] = trim(explode('^', $data[$field], 2)[0]);
                 }
             }
             $maxPerCutoff = 5;
@@ -166,6 +184,89 @@ class ShiftChangesController extends AppController
             'order' => ['Users.name' => 'ASC'],
         ]);
         $this->set(compact('shiftChange', 'users', 'previewNumber', 'currentUserId', 'noteMonth', 'noteCount'));
+    }
+
+    public function add_headunit()
+    {
+        $shiftChange = $this->ShiftChanges->newEmptyEntity();
+        $currentUserId = $this->getCurrentUserId();
+        $currentUser = $currentUserId ? $this->Users->get($currentUserId) : null;
+        $teamIds = array_values(array_unique(array_filter(array_map('intval', explode(',', (string)($currentUser->user_team ?? ''))), static function ($id) { return $id > 0; })));
+        $teamConditions = $teamIds ? ['Users.id IN' => $teamIds] : ['Users.id' => 0];
+        $months = [1=>'Januari', 2=>'Februari', 3=>'Maret', 4=>'April', 5=>'Mei', 6=>'Juni', 7=>'Juli', 8=>'Agustus', 9=>'September', 10=>'Oktober', 11=>'November', 12=>'Desember'];
+        [$cutoffStart] = $this->cutoffRange();
+        $noteMonth = $months[(int)$cutoffStart->format('n')];
+        $noteCount = $this->countCutoffChanges($currentUserId);
+        $last = $this->ShiftChanges->find()->select(['id'])->order(['id' => 'DESC'])->first();
+        $nextSequence = $last ? ((int)$last->id + 1) : 1;
+        $previewNumber = str_pad((string)$nextSequence, 5, '0', STR_PAD_LEFT) . '/TUKARJAGA/HRD-GA/' . date('m/Y');
+        if ($this->request->is('post')) {
+            $data = $this->request->getData();
+            $requesterId = (int)($data['is_create'] ?? 0);
+            $requester = $this->Users->find()->where($teamConditions)->where(['Users.id' => $requesterId])->first();
+            $requested = $this->Users->find()->where($teamConditions)->where(['Users.id' => (int)($data['requested_id'] ?? 0)])->first();
+            if (!$requester || !$requested || $requesterId === (int)$requested->id) {
+                $this->Flash->error('Pilih dua pegawai yang berbeda dari anggota tim Anda untuk tukar jaga.');
+                return $this->redirect(['action' => 'add_headunit']);
+            }
+            $data['is_create'] = $requesterId;
+            $data['created_by'] = $currentUserId;
+            $data['devision'] = $requester->devision;
+            $data['devision_requested'] = $requested->devision;
+            $last = $this->ShiftChanges->find()->select(['id'])->order(['id' => 'DESC'])->first();
+            $sequence = $last ? ((int)$last->id + 1) : 1;
+            $data['code'] = str_pad((string)$sequence, 5, '0', STR_PAD_LEFT) . '/TUKARJAGA/HRD-GA/' . date('m/Y');
+            foreach (['requester_date', 'requested_date'] as $field) {
+                if (!empty($data[$field])) {
+                    $data[$field] = $this->Krs->dateTo($data[$field]);
+                }
+            }
+            foreach (['requester_shift', 'requester_shift_to', 'requested_shift', 'requested_shift_to'] as $field) {
+                if (isset($data[$field]) && is_string($data[$field])) {
+                    $data[$field] = trim(explode('^', $data[$field], 2)[0]);
+                }
+            }
+            $maxPerCutoff = 5;
+            $today = new \DateTimeImmutable('today');
+            $requesterDate = !empty($data['requester_date']) ? \DateTimeImmutable::createFromFormat('Y-m-d', (string)$data['requester_date']) : false;
+            if (!$requesterDate || $requesterDate < $today) {
+                $this->Flash->error('Tanggal requester tidak boleh lebih kecil dari hari ini.');
+                return $this->redirect(['action' => 'add_headunit']);
+            }
+            $requestedDate = !empty($data['requested_date']) ? \DateTimeImmutable::createFromFormat('Y-m-d', (string)$data['requested_date']) : false;
+            if (!$requestedDate || $requestedDate < $today) {
+                $this->Flash->error('Tanggal pegawai yang diminta tidak boleh lebih kecil dari hari ini.');
+                return $this->redirect(['action' => 'add_headunit']);
+            }
+            if ($this->countCutoffChanges($requesterId, $data['requester_date']) >= $maxPerCutoff) {
+                $this->Flash->error('Anda sudah melakukan tukar jaga 5 kali pada periode cut-off tanggal tersebut.');
+                return $this->redirect(['action' => 'add_headunit']);
+            }
+            $requestedId = (int)($data['requested_id'] ?? 0);
+            if ($requestedId && $this->countCutoffChanges($requestedId, $data['requested_date']) >= $maxPerCutoff) {
+                $this->Flash->error('Pegawai yang diminta sudah melakukan tukar jaga 5 kali pada periode cut-off tanggal tersebut.');
+                return $this->redirect(['action' => 'add_headunit']);
+            }
+            $data['status_approve'] = 'Y';
+            $data['is_approve'] = $currentUserId;
+            $data['approved'] = new \Cake\I18n\FrozenTime();
+            $shiftChange = $this->ShiftChanges->patchEntity($shiftChange, $data);
+            if ($this->ShiftChanges->save($shiftChange)) {
+                $this->Flash->success('Data tukar jaga berhasil disimpan.');
+                return $this->redirect(['action' => 'index']);
+            }
+            $this->Flash->error('Data gagal disimpan. Silakan periksa kembali isian.');
+        }
+        $users = $this->Users->find('list', [
+            'keyField' => 'id',
+            'valueField' => 'name',
+            'order' => ['Users.name' => 'ASC'],
+        ])->where($teamConditions);
+        $userDetails = [];
+        foreach ($this->Users->find()->select(['id', 'devision'])->where($teamConditions)->all() as $user) {
+            $userDetails[$user->id] = (string)$user->devision;
+        }
+        $this->set(compact('shiftChange', 'users', 'userDetails', 'previewNumber', 'currentUserId', 'noteMonth', 'noteCount'));
     }
 
     private function cutoffRange(?string $refDate = null): array
@@ -375,6 +476,20 @@ class ShiftChangesController extends AppController
         return $this->response->withType('application/json')->withStringBody(json_encode($result));
     }
 
+    public function countCutoffChangesByUser()
+    {
+        $this->request->allowMethod(['get']);
+        $userId = (int)$this->request->getQuery('user_id');
+        $date = (string)$this->request->getQuery('date');
+        if (preg_match('/^\d{2}-\d{2}-\d{4}$/', $date)) $date = $this->Krs->dateTo($date);
+        [$start] = $this->cutoffRange($date ?: null);
+        $months = [1 => 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+        return $this->response->withType('application/json')->withStringBody(json_encode([
+            'month' => $months[(int)$start->format('n')],
+            'count' => $userId > 0 ? $this->countCutoffChanges($userId, $date ?: null) : 0,
+        ]));
+    }
+
     public function getShiftLine()
     {
         $this->request->allowMethod(['get']);
@@ -412,6 +527,9 @@ class ShiftChangesController extends AppController
      */
     private function canProcessApproval($row, string $action): bool
     {
+        if ((int)$row->is_cancel === 1) {
+            return false;
+        }
         $auth = $this->getRequest()->getSession()->read('Auth');
         $userId = (int)($auth['id'] ?? 0);
         $rules = $this->Krs->_rule((string)($auth['rules'] ?? ''));

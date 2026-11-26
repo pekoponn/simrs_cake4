@@ -656,6 +656,7 @@ $bankincomesXls = ($bankincomes['xls'] == 1) ? 'checked' : '';
     $shiftchanges = $rules['shiftchanges'] ?? [];
     $shiftchangesIndex = (($shiftchanges['index'] ?? 0) == 1) ? 'checked' : '';
     $shiftchangesAdd = (($shiftchanges['add'] ?? 0) == 1) ? 'checked' : '';
+    $shiftchangesAddHeadunit = (($shiftchanges['add_headunit'] ?? 0) == 1) ? 'checked' : '';
     $shiftchangesEdit = (($shiftchanges['edit'] ?? 0) == 1) ? 'checked' : '';
     $shiftchangesDelete = (($shiftchanges['delete'] ?? 0) == 1) ? 'checked' : '';
     $shiftchangesCancel = (($shiftchanges['cancel'] ?? 0) == 1) ? 'checked' : '';
@@ -4915,6 +4916,10 @@ $bankincomesXls = ($bankincomes['xls'] == 1) ? 'checked' : '';
                                     <div class="form-check form-check-inline">
                                         <?php echo $this->Form->checkbox('Rules.shiftchanges.add', ['value' => 1, 'hiddenField' => true, 'checked' => $shiftchangesAdd, 'class' => 'form-check-input']); ?>
                                         <label class="form-check-label">Buat</label>
+                                    </div>
+                                    <div class="form-check form-check-inline">
+                                        <?php echo $this->Form->checkbox('Rules.shiftchanges.add_headunit', ['value' => 1, 'hiddenField' => true, 'checked' => $shiftchangesAddHeadunit, 'class' => 'form-check-input']); ?>
+                                        <label class="form-check-label">Buat Kepala Unit</label>
                                     </div>
                                     <div class="form-check form-check-inline">
                                         <?php echo $this->Form->checkbox('Rules.shiftchanges.edit', ['value' => 1, 'hiddenField' => true, 'checked' => $shiftchangesEdit, 'class' => 'form-check-input']); ?>

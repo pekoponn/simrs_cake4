@@ -24,6 +24,7 @@ class ShiftChange extends Entity
         'canceled' => true,
         'cancel_reason' => true,
         'is_create' => true,
+        'created_by' => true,
         'created' => true,
         'is_update' => true,
         'modified' => true,
