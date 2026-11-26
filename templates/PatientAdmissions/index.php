@@ -779,15 +779,14 @@ $(function () {
         } catch (e) {}
     }
 
-    var ADMISSION_DESTINATION = 'admisi satu';
     var CALL_LOCK_DURATION = 7000;
     var isAdmissionCallLocked = false;
 
-    function announceAdmissionCall(queueCode, onDone) {
+    function announceAdmissionCall(queueCode, destination, onDone) {
         playCallChime();
         var text = queueCode
-            ? ('Nomor ' + queueCode + ', silakan menuju ' + ADMISSION_DESTINATION + '.')
-            : ('Pasien berikutnya, silakan menuju ' + ADMISSION_DESTINATION + '.');
+            ? ('Nomor ' + queueCode + ', silakan menuju ' + destination + '.')
+            : ('Pasien berikutnya, silakan menuju ' + destination + '.');
         setTimeout(function () {
             speakText(text, onDone);
         }, 600);
@@ -809,6 +808,14 @@ $(function () {
             .removeAttr('aria-disabled');
     }
 
+    if (!document.getElementById('admission-call-swal-style')) {
+        $('<style id="admission-call-swal-style">'
+            + '.admission-call-swal-actions{display:flex!important;flex-wrap:wrap!important;gap:8px!important;justify-content:center!important;}'
+            + '.admission-call-swal-actions .swal2-confirm,.admission-call-swal-actions .swal2-deny{flex:1 1 calc(50% - 8px);margin:0!important;}'
+            + '.admission-call-swal-actions .swal2-cancel{flex:0 0 100%;margin:0!important;}'
+            + '</style>').appendTo('head');
+    }
+
     $(document).on('click', '.btn-panggil-admisi', function (e) {
         e.preventDefault();
 
@@ -820,34 +827,43 @@ $(function () {
         var queueCode = $btn.data('queue-code');
         var formId = $btn.data('form-id');
 
-        if (!confirm('Panggil nomor ' + queueCode + '?')) {
-            return;
-        }
-
-        lockAdmissionCallButtons();
-
-        var $form = formId ? $('#' + formId) : $();
-        var hasSubmitted = false;
-
-        function submitOnce() {
-            if (hasSubmitted) return;
-            hasSubmitted = true;
-            if ($form.length) {
-                $.ajax({
-                    url: $form.attr('action'),
-                    method: 'POST',
-                    data: $form.serialize(),
-                    dataType: 'text'
-                }).fail(function () {
-                    console.error('Gagal memanggil nomor antrian.');
-                });
+        function startAdmissionCall(destination) {
+            lockAdmissionCallButtons();
+            var $form = formId ? $('#' + formId) : $();
+            var hasSubmitted = false;
+            function submitOnce() {
+                if (hasSubmitted) return;
+                hasSubmitted = true;
+                if ($form.length) {
+                    $.ajax({url: $form.attr('action'), method: 'POST', data: $form.serialize(), dataType: 'text'})
+                        .fail(function () { console.error('Gagal memanggil nomor antrian.'); });
+                }
             }
+            announceAdmissionCall(queueCode, destination, submitOnce);
+            setTimeout(submitOnce, 6000);
+            setTimeout(unlockAdmissionCallButtons, CALL_LOCK_DURATION);
         }
 
-        announceAdmissionCall(queueCode, submitOnce);
-        setTimeout(submitOnce, 6000);
-
-        setTimeout(unlockAdmissionCallButtons, CALL_LOCK_DURATION);
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({
+                title: 'Pilih tujuan panggilan',
+                text: 'Nomor antrian ' + queueCode,
+                icon: 'question',
+                showDenyButton: true,
+                showCancelButton: true,
+                confirmButtonText: 'Admisi 1',
+                denyButtonText: 'Admisi 2',
+                cancelButtonText: 'Batal',
+                customClass: { actions: 'admission-call-swal-actions' }
+            }).then(function (result) {
+                if (result.isConfirmed) startAdmissionCall('admisi satu');
+                else if (result.isDenied) startAdmissionCall('admisi dua');
+            });
+        } else {
+            var destination = window.prompt('Tujuan panggilan (1 = Admisi 1, 2 = Admisi 2):', '1');
+            if (destination === '1') startAdmissionCall('admisi satu');
+            else if (destination === '2') startAdmissionCall('admisi dua');
+        }
     });
 });
 </script>
