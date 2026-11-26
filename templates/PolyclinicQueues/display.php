@@ -416,6 +416,22 @@ $waitingQueueList = array_values(array_filter(
         min-height: 0;
         overflow-y: auto;
         padding: 10px;
+        /* Daftar berjalan otomatis pada layar display tanpa perlu disentuh. */
+        scrollbar-width: thin;
+        scrollbar-color: #98a2b3 transparent;
+    }
+
+    .queue-list-body::-webkit-scrollbar {
+        width: 7px;
+    }
+
+    .queue-list-body::-webkit-scrollbar-track {
+        background: transparent;
+    }
+
+    .queue-list-body::-webkit-scrollbar-thumb {
+        border-radius: 999px;
+        background: #98a2b3;
     }
 
     .queue-list-table {
@@ -775,6 +791,44 @@ $waitingQueueList = array_values(array_filter(
             }).join('');
         }
 
+        // Gerakkan daftar perlahan dari atas ke bawah lalu kembali ke atas.
+        // Ini membuat display tetap informatif pada monitor/TV tanpa interaksi pengguna.
+        var autoScrollTimer;
+        var autoScrollPause = 0;
+        var autoScrollDirection = 1;
+
+        function startQueueAutoScroll() {
+            var body = document.querySelector('.queue-list-body');
+            if (!body) {
+                return;
+            }
+
+            window.clearInterval(autoScrollTimer);
+            autoScrollTimer = window.setInterval(function() {
+                if (autoScrollPause > 0) {
+                    autoScrollPause -= 100;
+                    return;
+                }
+
+                var maxScroll = body.scrollHeight - body.clientHeight;
+                if (maxScroll <= 2) {
+                    return;
+                }
+
+                body.scrollTop += autoScrollDirection * 1;
+                if (body.scrollTop >= maxScroll - 1) {
+                    // Setelah baris terakhir, ulangi daftar dari nomor pertama.
+                    body.scrollTop = 0;
+                    autoScrollDirection = 1;
+                    autoScrollPause = 1000;
+                } else if (body.scrollTop <= 0) {
+                    body.scrollTop = 0;
+                    autoScrollDirection = 1;
+                    autoScrollPause = 1000;
+                }
+            }, 100);
+        }
+
         function updateQueueData() {
             fetch(window.location.pathname + '?ajax=1', {
                 cache: 'no-store',
@@ -810,6 +864,7 @@ $waitingQueueList = array_values(array_filter(
         }
 
         updateClock();
+        startQueueAutoScroll();
         setInterval(updateClock, 1000);
         setInterval(updateQueueData, 5000);
     })();
