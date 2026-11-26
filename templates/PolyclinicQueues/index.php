@@ -531,12 +531,12 @@ function speakText(text, onDone) {
     }
 }
 
-function announceQueueCall(queueCode, onDone) {
+function announceQueueCall(queueCode, admissionDestination, onDone) {
     playCallChime();
 
     var text = queueCode
-        ? ('Nomor ' + queueCode + ', silakan menuju ' + ADMISSION_DESTINATION + '.')
-        : ('Pasien berikutnya, silakan menuju ' + ADMISSION_DESTINATION + '.');
+        ? ('Nomor ' + queueCode + ', silakan menuju ' + admissionDestination + '.')
+        : ('Pasien berikutnya, silakan menuju ' + admissionDestination + '.');
 
     setTimeout(function () {
         speakText(text, onDone);
@@ -563,9 +563,17 @@ function announceQueueCall(queueCode, onDone) {
         } catch (e) {}
     }
 
-    var ADMISSION_DESTINATION = 'admisi satu';
     var CALL_LOCK_DURATION = 7000; 
     var isQueueCallLocked = false;
+
+    // Dua pilihan admisi sejajar, tombol batal berada di baris berikutnya.
+    if (!document.getElementById('queue-call-swal-style')) {
+        $('<style id="queue-call-swal-style">'
+            + '.queue-call-swal-actions{display:flex!important;flex-wrap:wrap!important;gap:8px!important;justify-content:center!important;}'
+            + '.queue-call-swal-actions .swal2-confirm,.queue-call-swal-actions .swal2-deny{flex:1 1 calc(50% - 8px);margin:0!important;}'
+            + '.queue-call-swal-actions .swal2-cancel{flex:0 0 100%;margin:0!important;}'
+            + '</style>').appendTo('head');
+    }
 
     function lockQueueCallButtons() {
         isQueueCallLocked = true;
@@ -603,27 +611,57 @@ function announceQueueCall(queueCode, onDone) {
         var $btn = $(this);
         var queueCode = $btn.data('queue-code');
 
-        if (!confirm('Panggil nomor antrian ' + queueCode + '?')) {
+        function startQueueCall(admissionDestination) {
+            lockQueueCallButtons();
+
+            var $form = $('#' + $btn.data('form-id'));
+            var hasSubmitted = false;
+
+            function submitOnce() {
+                if (hasSubmitted) return;
+                hasSubmitted = true;
+                if ($form.length) {
+                    $form.trigger('submit');
+                }
+            }
+
+            announceQueueCall(queueCode, admissionDestination, submitOnce);
+            setTimeout(submitOnce, 6000);
+            setTimeout(unlockQueueCallButtons, CALL_LOCK_DURATION);
+        }
+
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({
+                title: 'Pilih tujuan panggilan',
+                text: 'Nomor antrian ' + queueCode,
+                icon: 'question',
+                showDenyButton: true,
+                showCancelButton: true,
+                confirmButtonText: 'Admisi 1',
+                denyButtonText: 'Admisi 2',
+                cancelButtonText: 'Batal',
+                reverseButtons: false,
+                customClass: {
+                    actions: 'queue-call-swal-actions'
+                },
+                focusCancel: true
+            }).then(function (result) {
+                if (result.isConfirmed) {
+                    startQueueCall('admisi satu');
+                } else if (result.isDenied) {
+                    startQueueCall('admisi dua');
+                }
+            });
             return;
         }
 
-        lockQueueCallButtons();
-
-        var $form = $('#' + $btn.data('form-id'));
-        var hasSubmitted = false;
-
-        function submitOnce() {
-            if (hasSubmitted) return;
-            hasSubmitted = true;
-            if ($form.length) {
-                $form.trigger('submit');
-            }
+        // Fallback bila SweetAlert2 belum termuat.
+        var fallbackDestination = window.prompt('Tujuan panggilan (1 = Admisi 1, 2 = Admisi 2):', '1');
+        if (fallbackDestination === '1') {
+            startQueueCall('admisi satu');
+        } else if (fallbackDestination === '2') {
+            startQueueCall('admisi dua');
         }
-
-        announceQueueCall(queueCode, submitOnce);
-        setTimeout(submitOnce, 6000);
-
-        setTimeout(unlockQueueCallButtons, CALL_LOCK_DURATION);
     });
 
 });
