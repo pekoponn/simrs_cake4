@@ -2398,3 +2398,8 @@ CREATE TABLE IF NOT EXISTS `voice_call_settings` (
 
 INSERT INTO `voice_call_settings` (`id`, `modified`) VALUES (1, NOW())
 ON DUPLICATE KEY UPDATE `id` = `id`;
+
+-- Jalankan SEKALI di db_simrs_cake4 (dan di database produksi saat deploy)
+-- Mengganti "ulang selama N menit" menjadi "ulang N kali".
+ALTER TABLE `voice_call_settings` ADD COLUMN `repeat_count` int NOT NULL DEFAULT '3' AFTER `gap_seconds`;
+ALTER TABLE `voice_call_settings` DROP COLUMN `repeat_minutes`;
