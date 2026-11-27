@@ -11,12 +11,13 @@ use Cake\ORM\Table;
  *
  * Siklus satu pengumuman:
  *  enqueue() -> claimNext() oleh halaman speaker -> complete() setelah suara selesai
- *  -> dijadwalkan ulang (next_play_at) selama masih dalam batas waktu ulang,
+ *  -> dijadwalkan ulang (next_play_at) selama jumlah ulangan belum habis,
  *     atau dimatikan (is_active = 0).
  */
 class VoiceAnnouncementsTable extends Table
 {
     use LocatorAwareTrait;
+
     private const STALE_CLAIM_SECONDS = 30;        // klaim yang tak diselesaikan dianggap gagal
     private const FIRST_PLAY_EXPIRE_SECONDS = 600; // panggilan yang belum pernah bunyi & terlalu lama -> dibuang
 
@@ -60,9 +61,7 @@ class VoiceAnnouncementsTable extends Table
         ?string $destination = null,
         bool $repeatable = false
     ): int {
-        $settings = $this->getTableLocator()->get('VoiceCallSettings')->current();
-        $now = time();
-        $nowStr = date('Y-m-d H:i:s', $now);
+        $nowStr = date('Y-m-d H:i:s');
 
         if ($refId !== null) {
             $this->updateAll(
@@ -70,9 +69,6 @@ class VoiceAnnouncementsTable extends Table
                 ['source' => $source, 'source_ref_id' => $refId, 'is_active' => 1]
             );
         }
-
-        $minutes = (int)$settings->repeat_minutes;
-        $repeatUntil = ($repeatable && $minutes > 0) ? date('Y-m-d H:i:s', $now + $minutes * 60) : null;
 
         $row = $this->newEmptyEntity();
         $row->set([
@@ -83,8 +79,8 @@ class VoiceAnnouncementsTable extends Table
             'destination' => $destination,
             'message' => $message,
             'is_active' => 1,
-            'repeatable' => $repeatUntil !== null ? 1 : 0,
-            'repeat_until' => $repeatUntil,
+            'repeatable' => $repeatable ? 1 : 0,
+            'repeat_until' => null,
             'next_play_at' => $nowStr,
             'play_count' => 0,
             'created' => $nowStr,
@@ -151,9 +147,6 @@ class VoiceAnnouncementsTable extends Table
         }
 
         $now = time();
-        if ((int)$row->play_count > 0 && $row->repeat_until !== null && $this->ts($row->repeat_until) < $now) {
-            return 'repeat_expired';
-        }
         if ((int)$row->play_count === 0 && $this->ts($row->created) < $now - self::FIRST_PLAY_EXPIRE_SECONDS) {
             return 'expired';
         }
@@ -170,7 +163,7 @@ class VoiceAnnouncementsTable extends Table
         }
 
         $settings = $this->getTableLocator()->get('VoiceCallSettings')->current();
-        $interval = max(15, (int)$settings->repeat_interval_seconds);
+        $interval = max(10, (int)$settings->repeat_interval_seconds);
         $now = time();
         $nowStr = date('Y-m-d H:i:s', $now);
 
@@ -183,8 +176,9 @@ class VoiceAnnouncementsTable extends Table
         ];
 
         if ((int)$row->is_active === 1) {
-            $until = $row->repeat_until ? $this->ts($row->repeat_until) : 0;
-            if ((int)$row->repeatable === 1 && $until >= $now + $interval) {
+            // total bunyi = 1 (pertama) + jumlah pengulangan
+            $maxPlays = 1 + max(0, (int)$settings->repeat_count);
+            if ((int)$row->repeatable === 1 && (int)$row->play_count + 1 < $maxPlays) {
                 $fields['next_play_at'] = date('Y-m-d H:i:s', $now + $interval);
             } else {
                 $fields['is_active'] = 0;
@@ -210,6 +204,7 @@ class VoiceAnnouncementsTable extends Table
     {
         $now = time();
         $fresh = $now - self::STALE_CLAIM_SECONDS;
+        $repeatTotal = max(0, (int)$this->getTableLocator()->get('VoiceCallSettings')->current()->repeat_count);
 
         $active = [];
         $rows = $this->find()->where(['is_active' => 1])
@@ -223,7 +218,7 @@ class VoiceAnnouncementsTable extends Table
                 'destination' => $r->destination,
                 'play_count' => (int)$r->play_count,
                 'due_in' => max(0, $this->ts($r->next_play_at) - $now),
-                'remaining' => $r->repeat_until ? max(0, $this->ts($r->repeat_until) - $now) : null,
+                'repeat_total' => (int)$r->repeatable === 1 ? $repeatTotal : 0,
                 'playing' => $r->claimed_at !== null && $this->ts($r->claimed_at) >= $fresh,
                 'created' => $r->created ? $r->created->format('H:i:s') : '',
             ];

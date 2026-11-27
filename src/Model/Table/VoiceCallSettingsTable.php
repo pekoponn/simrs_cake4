@@ -9,7 +9,7 @@ class VoiceCallSettingsTable extends Table
 {
     public const DEFAULTS = [
         'gap_seconds' => 3,
-        'repeat_minutes' => 3,
+        'repeat_count' => 3,
         'repeat_interval_seconds' => 60,
         'repeat_admisi' => 0,
         'speech_rate' => 0.9,

@@ -4,6 +4,7 @@
  * @var \Cake\Datasource\EntityInterface $settings
  */
 $this->assign('title', 'Speaker Panggilan');
+$ivSec = max(0, (int)$settings->repeat_interval_seconds);
 $csrf = (string)$this->request->getAttribute('csrfToken');
 $u = function (string $action) {
     return $this->Url->build(['controller' => 'VoiceCalls', 'action' => $action]);
@@ -18,6 +19,8 @@ $u = function (string $action) {
     .vc-now-text { color:#475569; margin-top:4px; }
     .vc-table td, .vc-table th { vertical-align:middle !important; font-size:12px; }
     .vc-hint { color:#6b7280; font-size:12px; margin-top:6px; }
+    #vc-recent-wrap { overflow-y:auto; }
+    #vc-recent-wrap thead th { position:sticky; top:0; background:#fff; z-index:1; }
 </style>
 
 <div class="row">
@@ -26,14 +29,14 @@ $u = function (string $action) {
             <div class="panel-heading"><h4 class="panel-title"><i class="fa fa-volume-up"></i> Speaker Panggilan</h4></div>
             <div class="panel-body">
                 <div style="margin-bottom:12px;">
-                    <button type="button" id="vc-toggle" class="btn btn-success btn-lg"><i class="fa fa-volume-up"></i> Aktifkan Suara</button>
                     <button type="button" id="vc-test" class="btn btn-default"><i class="fa fa-play"></i> Tes Suara</button>
-                    <span id="vc-status" class="label label-danger" style="margin-left:8px;">Suara belum aktif</span>
+                    <span id="vc-status" class="label label-warning" style="margin-left:8px;">Memeriksa izin suara...</span>
                 </div>
                 <div id="vc-now" class="vc-now"><span class="text-muted">Tidak ada panggilan yang sedang diputar.</span></div>
                 <div class="vc-hint">
-                    Buka halaman ini di PC admisi yang tersambung ke speaker, klik <b>Aktifkan Suara</b> satu kali, lalu biarkan tab tetap terbuka
-                    (jangan di-minimize). Selama suara belum aktif, panggilan menunggu di antrean dan tidak hilang.
+                    Suara otomatis aktif begitu halaman ini dibuka di PC admisi yang tersambung ke speaker. Biarkan tab tetap terbuka
+                    (jangan di-minimize). Bila status berwarna kuning, browser meminta izin suara: klik satu kali di mana saja pada halaman ini.
+                    Selama suara belum aktif, panggilan menunggu di antrean dan tidak hilang.
                 </div>
             </div>
         </div>
@@ -59,17 +62,19 @@ $u = function (string $action) {
                     <input type="number" name="gap_seconds" min="1" max="30" class="form-control input-sm" value="<?= h($settings->gap_seconds) ?>">
                 </div>
                 <div class="form-group">
-                    <label>Panggil ulang otomatis selama (menit)</label>
-                    <input type="number" name="repeat_minutes" min="0" max="60" class="form-control input-sm" value="<?= h($settings->repeat_minutes) ?>">
-                    <div class="vc-hint">Isi 0 untuk mematikan panggil ulang. Berlaku untuk panggilan baru.</div>
+                    <label>Panggilan diulang berapa kali</label>
+                    <input type="number" name="repeat_count" min="0" max="20" class="form-control input-sm" value="<?= h($settings->repeat_count) ?>">
+                    <div class="vc-hint">Di luar panggilan pertama. Isi 0 untuk mematikan panggil ulang.</div>
                 </div>
                 <div class="form-group">
-                    <label>Jarak antar panggilan ulang (detik)</label>
-                    <input type="number" name="repeat_interval_seconds" min="15" max="600" class="form-control input-sm" value="<?= h($settings->repeat_interval_seconds) ?>">
+                    <label>Diulang setiap</label><br>
+                    <input type="number" name="interval_minutes" min="0" max="59" class="form-control input-sm" style="width:90px;display:inline-block;" value="<?= (int)floor($ivSec / 60) ?>"> menit
+                    <input type="number" name="interval_seconds" min="0" max="59" class="form-control input-sm" style="width:90px;display:inline-block;margin-left:10px;" value="<?= $ivSec % 60 ?>"> detik
+                    <div class="vc-hint">Minimal 10 detik.</div>
                 </div>
                 <div class="checkbox">
                     <label><input type="checkbox" name="repeat_admisi" value="1"<?= !empty($settings->repeat_admisi) ? ' checked' : '' ?>> Panggil ulang juga untuk admisi</label>
-                    <div class="vc-hint">Poli diulang selama pasien belum ditekan "Sudah Datang". Admisi diulang sampai batas waktu atau dihentikan manual.</div>
+                    <div class="vc-hint">Poli berhenti diulang begitu pasien ditekan "Sudah Datang". Admisi diulang sesuai jumlah di atas atau dihentikan manual.</div>
                 </div>
                 <div class="form-group">
                     <label>Kecepatan suara (0.5 – 1.5)</label>
@@ -83,10 +88,12 @@ $u = function (string $action) {
         <div class="panel panel-inverse">
             <div class="panel-heading"><h4 class="panel-title"><i class="fa fa-history"></i> Riwayat Terakhir</h4></div>
             <div class="panel-body" style="padding:0;">
+                <div id="vc-recent-wrap">
                 <table class="table table-bordered vc-table" style="margin:0;">
                     <thead><tr><th>Ditekan</th><th>Sumber</th><th>Nomor</th><th>Bunyi</th><th>Berhenti karena</th></tr></thead>
                     <tbody id="vc-recent"><tr><td colspan="5" class="text-center text-muted" style="padding:14px;">-</td></tr></tbody>
                 </table>
+                </div>
             </div>
         </div>
     </div>
@@ -104,7 +111,7 @@ $u = function (string $action) {
     var enabled = false, busy = false, voice = null, audioCtx = null;
 
     var REASONS = {
-        finished: 'Batas ulang selesai',
+        finished: 'Selesai (ulangan habis)',
         patient_arrived: 'Pasien sudah datang / diproses',
         repeat_expired: 'Batas ulang habis',
         manual: 'Dihentikan manual',
@@ -138,6 +145,7 @@ $u = function (string $action) {
         }).then(function (r) { return r.json(); });
     }
 
+    // ── Suara ────────────────────────────────────────────────────────────
     function loadVoice() {
         if (!('speechSynthesis' in window)) return;
         var v = window.speechSynthesis.getVoices();
@@ -171,8 +179,8 @@ $u = function (string $action) {
 
     function speak(text, rate, done) {
         var finished = false;
-        function finish() { if (finished) return; finished = true; done(); }
-        if (!('speechSynthesis' in window)) { finish(); return; }
+        function finish(ok) { if (finished) return; finished = true; done(ok !== false); }
+        if (!('speechSynthesis' in window)) { finish(true); return; }
         try {
             window.speechSynthesis.cancel();
             var u = new SpeechSynthesisUtterance(text);
@@ -181,13 +189,14 @@ $u = function (string $action) {
             u.rate = rate || 0.9;
             u.pitch = 1;
             u.volume = 1;
-            u.onend = finish;
-            u.onerror = finish;
+            u.onend = function () { finish(true); };
+            u.onerror = function (e) { finish(!(e && e.error === 'not-allowed')); };
             window.speechSynthesis.speak(u);
-            setTimeout(finish, 20000);
-        } catch (e) { finish(); }
+            setTimeout(function () { finish(true); }, 20000); // pengaman bila onend tidak dipanggil
+        } catch (e) { finish(true); }
     }
 
+    // ── Tombol ───────────────────────────────────────────────────────────
     function keepAwake() {
         if ('wakeLock' in navigator) {
             navigator.wakeLock.request('screen').catch(function () {});
@@ -197,32 +206,52 @@ $u = function (string $action) {
         if (enabled && document.visibilityState === 'visible') keepAwake();
     });
 
-    function setEnabled(on) {
-        enabled = on;
-        var btn = document.getElementById('vc-toggle'), st = document.getElementById('vc-status');
-        if (on) {
-            loadVoice();
-            chime();
-            keepAwake();
-            btn.className = 'btn btn-danger btn-lg';
-            btn.innerHTML = '<i class="fa fa-volume-mute"></i> Matikan Suara';
-            st.className = 'label label-success';
-            st.textContent = 'Suara aktif';
-            tick();
-        } else {
-            btn.className = 'btn btn-success btn-lg';
-            btn.innerHTML = '<i class="fa fa-volume-up"></i> Aktifkan Suara';
-            st.className = 'label label-danger';
-            st.textContent = 'Suara belum aktif';
-        }
+    function setStatus(on) {
+        var st = document.getElementById('vc-status');
+        st.className = on ? 'label label-success' : 'label label-warning';
+        st.textContent = on ? 'Suara aktif' : 'Menunggu izin suara: klik satu kali di halaman ini';
     }
-    document.getElementById('vc-toggle').addEventListener('click', function () { setEnabled(!enabled); });
+    function activate() {
+        enabled = true;
+        loadVoice();
+        keepAwake();
+        setStatus(true);
+        tick();
+    }
+    // Cek diam-diam (volume 0) apakah browser mengizinkan suara tanpa klik.
+    function probeSpeech(cb) {
+        if (!('speechSynthesis' in window)) { cb(true); return; }
+        var settled = false;
+        function finish(ok) { if (settled) return; settled = true; cb(ok); }
+        try {
+            var u = new SpeechSynthesisUtterance('.');
+            u.volume = 0;
+            u.lang = 'id-ID';
+            u.onstart = function () { finish(true); };
+            u.onend = function () { finish(true); };
+            u.onerror = function (e) { finish(!(e && e.error === 'not-allowed')); };
+            window.speechSynthesis.speak(u);
+            setTimeout(function () { finish(false); }, 2000);
+        } catch (e) { finish(false); }
+    }
+    // Browser menolak suara otomatis: aktifkan pada klik/tombol pertama di halaman.
+    function waitForGesture() {
+        setStatus(false);
+        var events = ['click', 'keydown', 'touchstart'];
+        function onGesture() {
+            events.forEach(function (ev) { document.removeEventListener(ev, onGesture, true); });
+            chime();
+            activate();
+        }
+        events.forEach(function (ev) { document.addEventListener(ev, onGesture, true); });
+    }
     document.getElementById('vc-test').addEventListener('click', function () {
         loadVoice();
         chime();
         setTimeout(function () { speak('Tes suara panggilan. Nomor antrean A 1, silakan menuju admisi satu.', 0.9, function () {}); }, 700);
     });
 
+    // ── Pemutar: satu per satu, jeda sesuai pengaturan ───────────────────
     function showNow(item) {
         var box = document.getElementById('vc-now');
         box.className = 'vc-now active';
@@ -245,7 +274,11 @@ $u = function (string $action) {
             showNow(item);
             chime();
             setTimeout(function () {
-                speak(item.message, parseFloat(s.speech_rate) || 0.9, function () {
+                speak(item.message, parseFloat(s.speech_rate) || 0.9, function (ok) {
+                    if (!ok) { // browser menolak suara: jangan ditandai selesai
+                        enabled = false; hideNow(); busy = false; waitForGesture();
+                        return;
+                    }
                     post(URL_DONE + '/' + item.id, {token: TOKEN}).catch(function () {}).then(function () {
                         hideNow();
                         refresh();
@@ -259,14 +292,14 @@ $u = function (string $action) {
     }
     setInterval(tick, 1500);
 
+    // ── Tabel antrean & riwayat ──────────────────────────────────────────
     function statusLabel(i) {
         if (i.playing) return '<span class="label label-success">Sedang diputar</span>';
         if (i.play_count === 0) {
             return i.due_in <= 0 ? '<span class="label label-warning">Antre suara</span>'
                                  : '<span class="label label-default">Dijadwalkan ' + fmtSec(i.due_in) + '</span>';
         }
-        var t = '<span class="label label-default">Ulang ke-' + (i.play_count + 1) + ' dalam ' + fmtSec(i.due_in) + '</span>';
-        return i.remaining != null ? t + '<br><small class="text-muted">sisa ' + fmtSec(i.remaining) + '</small>' : t;
+        return '<span class="label label-default">Ulang ke-' + i.play_count + ' dari ' + i.repeat_total + ' dalam ' + fmtSec(i.due_in) + '</span>';
     }
 
     function render(data) {
@@ -281,6 +314,15 @@ $u = function (string $action) {
             return '<tr><td>' + esc(i.created) + '</td><td>' + srcLabel(i.source) + '</td><td>' + esc(i.queue_code) + '</td>'
                  + '<td class="text-center">' + i.play_count + 'x</td><td>' + esc(REASONS[i.stop_reason] || i.stop_reason || '-') + '</td></tr>';
         }).join('') : '<tr><td colspan="5" class="text-center text-muted" style="padding:14px;">-</td></tr>';
+        fitRecent();
+    }
+
+    function fitRecent() {
+        var wrap = document.getElementById('vc-recent-wrap');
+        var row = document.querySelector('#vc-recent tr');
+        var head = wrap.querySelector('thead');
+        if (!row || !head) return;
+        wrap.style.maxHeight = (head.offsetHeight + row.offsetHeight * 5 + 2) + 'px';
     }
 
     function refresh() {
@@ -295,5 +337,6 @@ $u = function (string $action) {
     });
     setInterval(refresh, 2500);
     refresh();
+    probeSpeech(function (ok) { if (ok) { activate(); } else { waitForGesture(); } });
 })();
 </script>

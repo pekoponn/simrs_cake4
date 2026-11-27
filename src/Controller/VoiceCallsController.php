@@ -5,6 +5,11 @@ namespace App\Controller;
 
 use App\Model\Table\VoiceAnnouncementsTable;
 
+/**
+ * Pusat panggilan suara untuk satu speaker (device admisi).
+ * Halaman /voice-calls dibuka di PC admisi dan memutar semua panggilan
+ * (admisi + poli) satu per satu dengan jeda.
+ */
 class VoiceCallsController extends AppController
 {
     public function initialize(): void
@@ -27,8 +32,9 @@ class VoiceCallsController extends AppController
         $s = $this->VoiceCallSettings->current();
         $s->set([
             'gap_seconds' => max(1, min(30, (int)($d['gap_seconds'] ?? 3))),
-            'repeat_minutes' => max(0, min(60, (int)($d['repeat_minutes'] ?? 3))),
-            'repeat_interval_seconds' => max(15, min(600, (int)($d['repeat_interval_seconds'] ?? 60))),
+            'repeat_count' => max(0, min(20, (int)($d['repeat_count'] ?? 3))),
+            // interval diisi dalam menit + detik, disimpan sebagai total detik
+            'repeat_interval_seconds' => max(10, min(3600, ((int)($d['interval_minutes'] ?? 0) * 60) + (int)($d['interval_seconds'] ?? 0))),
             'repeat_admisi' => !empty($d['repeat_admisi']) ? 1 : 0,
             'speech_rate' => max(0.5, min(1.5, (float)($d['speech_rate'] ?? 0.9))),
             'modified' => date('Y-m-d H:i:s'),
@@ -67,9 +73,9 @@ class VoiceCallsController extends AppController
 
         $row = $this->VoiceAnnouncements->claimNext($token);
 
-            return $this->jsonOut([
-                'success' => true,
-                'item' => $row ? [
+        return $this->jsonOut([
+            'success' => true,
+            'item' => $row ? [
                 'id' => (int)$row->id,
                 'source' => $row->source,
                 'queue_code' => $row->queue_code,

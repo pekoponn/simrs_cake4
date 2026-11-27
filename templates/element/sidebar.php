@@ -95,6 +95,43 @@ $absentissues = (isset($checkUrl['absentissues'])) ? $checkUrl['absentissues'] :
 $payrolls = (isset($checkUrl['payrolls'])) ? $checkUrl['payrolls'] : array();
 $reportattendances = (isset($checkUrl['reportattendances'])) ? $checkUrl['reportattendances'] : array();
 
+// Variabel lama yang tidak pernah didefinisikan
+$purchaseOfGood = $placementOfGood = $mutation = $truckSchedule = $warehouseReceive = $submission = array();
+
+// Pembungkus izin: key yang tidak ada dianggap 0 (tanpa Notice)
+if (!class_exists('SidebarPerm')) {
+	class SidebarPerm implements \ArrayAccess
+	{
+		private $d;
+		public function __construct($d) { $this->d = is_array($d) ? $d : []; }
+		public function offsetExists($k): bool { return !empty($this->d[$k]); }
+		#[\ReturnTypeWillChange]
+		public function offsetGet($k) { return $this->d[$k] ?? 0; }
+		public function offsetSet($k, $v): void { $this->d[$k] = $v; }
+		public function offsetUnset($k): void { unset($this->d[$k]); }
+	}
+}
+
+$sidebarPermVars = [
+	'branch', 'kartuStok', 'accJournal', 'accBeginningBalance', 'accChartOfAccount', 'recipientPayer',
+	'banktopups', 'reportsubmissions', 'bankincomes', 'patient', 'medicine', 'order', 'rencanaPembelian',
+	'orderPembelian', 'returPembelian', 'invoice', 'medicineStock', 'doctor', 'doctorSchedule',
+	'healthFacility', 'insurance', 'nutritionCombine', 'nutritionMenu', 'outpatientBilling', 'paymentHistory',
+	'pharmacyItem', 'polyclinic', 'masterTindakan', 'masterTenagaMedis', 'masterIcd9', 'masterIcd10',
+	'masterLaboratories', 'masterRadiologies', 'masterPenjamins', 'masterPatientReferrers',
+	'masterTreatmentPackages', 'rooms', 'beds', 'polyclinicQueue', 'registration', 'praregistrations',
+	'patientAdmission', 'voiceCalls', 'outpatientVisit', 'outpatientLetter', 'emergencyEntry',
+	'inpatientEntry', 'medicalRecord', 'service', 'laboratoryService', 'icd_service', 'bankaccounts',
+	'settings', 'users', 'absences', 'hrgaemployees', 'leaves', 'licenseabsents', 'licenseearlyleaves',
+	'overtimes', 'workorders', 'hrgaattendances', 'hrgaholidays', 'salaries', 'permissionlates',
+	'assignments', 'shiftchanges', 'outpermits', 'absentissues', 'payrolls', 'reportattendances',
+	'purchaseOfGood', 'placementOfGood', 'mutation', 'truckSchedule', 'warehouseReceive', 'submission',
+];
+foreach ($sidebarPermVars as $sidebarPermVar) {
+	$$sidebarPermVar = new SidebarPerm($$sidebarPermVar);
+}
+unset($sidebarPermVars, $sidebarPermVar);
+
 ?>
 <div class="sidebar-bg"></div>
 <div id="sidebar" class="sidebar">
