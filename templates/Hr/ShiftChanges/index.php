@@ -3,13 +3,17 @@
 /** @var \App\View\AppView $this */
 ?>
 <?= $this->Krs->breadcrumb('HRGA', 'Tukar Jaga', 'Tampilkan') ?>
+<style>
+    #shift-changes-table .actions .btn { margin: 0 3px 6px 3px; }
+</style>
 <div class="panel panel-inverse">
     <div class="panel-body">
         <div class="table-toolbar">
             <?= $this->Html->link('<i class="fa fa-plus"></i>', ['action' => 'add'], ['class' => 'btn btn-inverse', 'escape' => false, 'title' => 'Tambah Tukar Jaga']) ?>
-            <?php if (($checkUrl['shiftchanges']['add_headunit'] ?? 0) == 1): ?>
+            <!-- Button add kepala unit -->
+            <?php /* if (($checkUrl['shiftchanges']['add_headunit'] ?? 0) == 1): ?>
             <?= $this->Html->link('<i class="fa fa-plus"></i> Form Kepala Unit', ['action' => 'add_headunit'], ['class' => 'btn btn-blue m-l-10', 'escape' => false, 'title' => 'Tambah Tukar Jaga Untuk Kepala Unit']) ?>
-            <?php endif; ?>
+            <?php endif; */?>
             <?php if (($checkUrl['shiftchanges']['excel'] ?? 0) == 1): ?>
             <div class="btn-group dropdown pull-right">
                 <a href="javascript:void(0);" class="btn btn-success"><i class="fa fa-download"></i></a>
@@ -32,7 +36,7 @@
         </div>
         <?= $this->Form->end() ?>
         <div class="table-responsive">
-            <table class="table table-hover table-td-valign-middle">
+            <table id="shift-changes-table" class="table table-hover table-td-valign-middle">
                 <thead class="bg-gradient-silver">
                     <tr class="text-center">
                         <th>No</th>
@@ -42,6 +46,7 @@
                         <th>Tanggal</th>
                         <th>Pertukaran Shift</th>
                         <th>Pembuat</th>
+                        <th>Persetujuan Yang Diminta</th>
                         <th>Menyetujui</th>
                         <th>Mengetahui</th>
                         <th>Actions</th>
@@ -72,6 +77,10 @@
                                 <small><?= h($creator->staff ?? '-') ?><br><?= h($creator->devision ?? '-') ?></small>
                             </td>
                             <td class="text-center">
+                                <?php if ($row->status_requested_approve === 'Y'): ?><i class="fa fa-check text-success"></i><br><?php elseif ($row->status_requested_approve === 'N'): ?><i class="fa fa-times text-danger"></i><br><?php endif; ?>
+                                <?= $row->requested_approved === null ? ' - ' : '<b>' . h($row->requested_approve->name ?? $row->requested->name ?? '-') . '</b><br>(' . h($row->requested_approved->format('d-m-Y')) . ')' ?>
+                            </td>
+                            <td class="text-center">
                                 <?php if ($row->status_approve === 'Y'): ?><i class="fa fa-check text-success"></i><br><?php elseif ($row->status_approve === 'N'): ?><i class="fa fa-times text-danger"></i><br><?php endif; ?>
                                 <?= $row->approved === null ? ' - ' : '<b>' . h($row->menyetujui->name ?? '-') . '</b><br>(' . h($row->approved->format('d-m-Y')) . ')' ?>
                             </td>
@@ -83,7 +92,10 @@
                                 <?php if (($checkUrl['shiftchanges']['view'] ?? 0) == 1): ?>
                                     <?= $this->Krs->btn('preview', 'javascript:void(0)', $row->id, 'set_dtl') ?>
                                 <?php endif; ?>
-                                <?php if ((int)$row->is_cancel !== 1 && ($checkUrl['shiftchanges']['approve'] ?? 0) == 1 && $row->approved === null): ?>
+                                <?php if (($checkUrl['shiftchanges']['requestedApprove'] ?? 0) == 1 && (int)$row->is_cancel !== 1 && (int)$row->requested_id === (int)($this->request->getSession()->read('Auth.id') ?? 0) && $row->requested_approved === null): ?>
+                                    <?= $this->Krs->btn('requestedApprove', ['action' => 'requestedApprove', $row->id]) ?>
+                                <?php endif; ?>
+                                <?php if ((int)$row->is_cancel !== 1 && $row->status_requested_approve === 'Y' && ($checkUrl['shiftchanges']['approve'] ?? 0) == 1 && $row->approved === null): ?>
                                     <?= $this->Krs->btn('approve', ['action' => 'approve', $row->id]) ?>
                                 <?php endif; ?>
                                 <?php if ((int)$row->is_cancel !== 1 && ($checkUrl['shiftchanges']['knowing'] ?? 0) == 1 && $row->approved !== null && $row->knowing === null): ?>

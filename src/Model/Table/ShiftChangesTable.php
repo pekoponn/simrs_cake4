@@ -17,6 +17,7 @@ class ShiftChangesTable extends Table
         $this->belongsTo('Requester', ['className' => 'Users', 'foreignKey' => 'is_create']);
         $this->belongsTo('Requested', ['className' => 'Users', 'foreignKey' => 'requested_id']);
         $this->belongsTo('Menyetujui', ['className' => 'Users', 'foreignKey' => 'is_approve']);
+        $this->belongsTo('RequestedApprove', ['className' => 'Users', 'foreignKey' => 'is_requested_approve']);
         $this->belongsTo('Mengetahui', ['className' => 'Users', 'foreignKey' => 'is_knowing']);
         $this->belongsTo('Pembuat', ['className' => 'Users', 'foreignKey' => 'created_by']);
     }
@@ -47,6 +48,11 @@ class ShiftChangesTable extends Table
         $validator->scalar('desc_approve')->allowEmptyString('desc_approve');
         $validator->scalar('desc_knowing')->allowEmptyString('desc_knowing');
         $validator->integer('is_approve')->allowEmptyString('is_approve');
+        $validator->integer('is_requested_approve')->allowEmptyString('is_requested_approve');
+        $validator->scalar('status_requested_approve')->allowEmptyString('status_requested_approve');
+        $validator->dateTime('requested_approved')->allowEmptyDateTime('requested_approved');
+        $validator->integer('is_requested_approve')->allowEmptyString('is_requested_approve');
+        $validator->scalar('status_requested_approve')->allowEmptyString('status_requested_approve');
         $validator->scalar('status_approve')->allowEmptyString('status_approve');
         $validator->integer('is_knowing')->allowEmptyString('is_knowing');
         $validator->scalar('status_knowing')->allowEmptyString('status_knowing');

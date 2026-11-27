@@ -2328,3 +2328,33 @@ ADD COLUMN `knowing` DATETIME NULL DEFAULT NULL;
 ALTER TABLE `shift_changes`
 ADD COLUMN `desc_approve` TEXT NULL DEFAULT NULL,
 ADD COLUMN `desc_knowing` TEXT NULL DEFAULT NULL;
+
+// 2026-11-26
+
+CREATE TABLE `shift_realizations` (
+	`id` INT NOT NULL AUTO_INCREMENT,
+	`shift_id` INT NOT NULL DEFAULT '0',
+    `shift_line_id` INT NOT NULL DEFAULT '0',
+	`user_id` INT NOT NULL DEFAULT '0',
+	`shift_change_id` INT NOT NULL DEFAULT '0',
+	`devision` VARCHAR(255) NULL DEFAULT NULL COLLATE 'utf8mb3_general_ci',
+	`date` DATE NULL DEFAULT NULL COMMENT 'Tanggal',
+	`shift` VARCHAR(255) NULL DEFAULT NULL COMMENT 'shift' COLLATE 'utf8mb3_general_ci',
+	`time_in` VARCHAR(11) NULL DEFAULT NULL COMMENT 'Jam Masuk' COLLATE 'utf8mb3_general_ci',
+	`time_out` VARCHAR(11) NULL DEFAULT NULL COMMENT 'Jam Keluar' COLLATE 'utf8mb3_general_ci',
+	`description` VARCHAR(255) NULL DEFAULT NULL COLLATE 'utf8mb3_general_ci',
+	`is_create` INT NOT NULL DEFAULT '0',
+	`created` DATETIME NULL DEFAULT NULL,
+	`is_update` INT NOT NULL DEFAULT '0',
+	`modified` DATETIME NULL DEFAULT NULL,
+	`status` VARCHAR(50) NULL DEFAULT NULL COLLATE 'utf8mb3_general_ci',
+	`is_log` TEXT NULL DEFAULT NULL COLLATE 'utf8mb3_general_ci',
+	`is_active` ENUM('Y','N') NULL DEFAULT 'Y' COLLATE 'utf8mb3_general_ci',
+	PRIMARY KEY (`id`) USING BTREE
+)
+COLLATE='utf8mb3_general_ci'
+ENGINE=MyISAM
+;
+
+ALTER TABLE `shift_histories`
+	ADD COLUMN `shift_realization_id` INT NOT NULL DEFAULT '0' AFTER `shift_line_id`;

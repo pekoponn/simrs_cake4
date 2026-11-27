@@ -34,6 +34,9 @@ class ShiftChange extends Entity
         'is_active' => true,
         'is_log' => true,
         'is_approve' => true, 'status_approve' => true, 'approved' => true,
+        'is_requested_approve' => true,
+        'status_requested_approve' => true,
+        'requested_approved' => true,
         'is_knowing' => true, 'status_knowing' => true, 'knowing' => true,
         'desc_approve' => true, 'desc_knowing' => true,
     ];

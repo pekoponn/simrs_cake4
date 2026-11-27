@@ -157,6 +157,8 @@ class KrsHelper extends Helper
 			$btnAttribute = ['name' => '<i class="fa fa-camera"></i>', 'color' => 'pink', 'title' => 'Tambah Wajah'];
 		} elseif ($type == "approve") {
 			$btnAttribute = ['name' => '<i class="fa fa-check"></i>', 'color' => 'success', 'title' => 'Menyetujui'];
+		} elseif ($type == "requestedApprove") {
+			$btnAttribute = ['name' => '<i class="fa fa-check"></i>', 'color' => 'primary', 'title' => 'Approve Yang Diminta'];
 		}  elseif ($type == "knowing") {
 			$btnAttribute = ['name' => '<i class="fa fa-thumbs-up"></i>', 'color' => 'pink', 'title' => 'Mengetahui'];
 		} elseif ($type == "resetPin") {

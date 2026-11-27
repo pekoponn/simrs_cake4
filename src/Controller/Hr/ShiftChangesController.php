@@ -25,7 +25,7 @@ class ShiftChangesController extends AppController
         parent::initialize();
         $this->loadModel('ShiftChanges');
         $this->loadModel('Users');
-        $this->loadModel('ShiftLines');
+        $this->loadModel('ShiftRealizations');
         $this->loadModel('ShiftHistories');
     }
 
@@ -44,18 +44,21 @@ class ShiftChangesController extends AppController
         if ($filterUser !== null && $filterUser !== '') $conditions['ShiftChanges.is_create'] = (int)$filterUser;
         if (!empty($filterDate)) $conditions['ShiftChanges.requester_date'] = preg_match('/^\d{2}-\d{2}-\d{4}$/', $filterDate) ? $this->Krs->dateTo($filterDate) : $filterDate;
         $query = $this->ShiftChanges->find('all', [
-            'contain' => ['Requester', 'Requested', 'Pembuat', 'Menyetujui', 'Mengetahui'],
+            'contain' => ['Requester', 'Requested', 'Pembuat', 'RequestedApprove', 'Menyetujui', 'Mengetahui'],
             'order' => ['ShiftChanges.created' => 'DESC'],
         ])->where($conditions);
         // Follow the HR modules: kepala unit sees the requests from users in
         // their user_team; full-access users see all requests.
         if (($shiftRules['viewAll'] ?? 0) != 1) {
+            $requestedView = ($shiftRules['viewRequested'] ?? 0) == 1;
             if (($shiftRules['viewDevision'] ?? 0) == 1) {
                 $teamIds = array_filter(array_map('trim', explode(',', (string)($auth['user_team'] ?? ''))));
                 $teamIds[] = (string)$currentUserId;
-                $query->where(['ShiftChanges.is_create IN' => array_values(array_unique($teamIds))]);
+                $scope = ['ShiftChanges.is_create IN' => array_values(array_unique($teamIds))];
+                if ($requestedView) $query->where(['OR' => [$scope, 'ShiftChanges.requested_id' => $currentUserId]]); else $query->where($scope);
             } else {
-                $query->where(['ShiftChanges.is_create' => $currentUserId]);
+                if ($requestedView) $query->where(['OR' => ['ShiftChanges.is_create' => $currentUserId, 'ShiftChanges.requested_id' => $currentUserId]]);
+                else $query->where(['ShiftChanges.is_create' => $currentUserId]);
             }
         }
         $shiftChanges = $this->paginate($query, ['limit' => 15]);
@@ -89,13 +92,18 @@ class ShiftChangesController extends AppController
         if ($filterCode !== '') $conditions['ShiftChanges.code LIKE'] = '%' . $filterCode . '%';
         if ($filterUser !== null && $filterUser !== '') $conditions['ShiftChanges.is_create'] = (int)$filterUser;
         if (!empty($filterDate)) $conditions['ShiftChanges.requester_date'] = preg_match('/^\d{2}-\d{2}-\d{4}$/', $filterDate) ? $this->Krs->dateTo($filterDate) : $filterDate;
-        $query = $this->ShiftChanges->find('all', ['contain' => ['Requester', 'Requested', 'Pembuat', 'Menyetujui', 'Mengetahui'], 'order' => ['ShiftChanges.created' => 'DESC']])->where($conditions);
+        $query = $this->ShiftChanges->find('all', ['contain' => ['Requester', 'Requested', 'Pembuat', 'RequestedApprove', 'Menyetujui', 'Mengetahui'], 'order' => ['ShiftChanges.created' => 'DESC']])->where($conditions);
         if (($shiftRules['viewAll'] ?? 0) != 1) {
+            $requestedView = ($shiftRules['viewRequested'] ?? 0) == 1;
             if (($shiftRules['viewDevision'] ?? 0) == 1) {
                 $teamIds = array_filter(array_map('trim', explode(',', (string)($auth['user_team'] ?? ''))));
                 $teamIds[] = (string)$currentUserId;
-                $query->where(['ShiftChanges.is_create IN' => array_values(array_unique($teamIds))]);
-            } else $query->where(['ShiftChanges.is_create' => $currentUserId]);
+                $scope = ['ShiftChanges.is_create IN' => array_values(array_unique($teamIds))];
+                if ($requestedView) $query->where(['OR' => [$scope, 'ShiftChanges.requested_id' => $currentUserId]]); else $query->where($scope);
+            } else {
+                if ($requestedView) $query->where(['OR' => ['ShiftChanges.is_create' => $currentUserId, 'ShiftChanges.requested_id' => $currentUserId]]);
+                else $query->where(['ShiftChanges.is_create' => $currentUserId]);
+            }
         }
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet()->setTitle('Tukar Jaga');
@@ -307,6 +315,25 @@ class ShiftChangesController extends AppController
         $this->set(compact('shiftChange'));
     }
 
+    public function requestedApprove($id = null)
+    {
+        $row = $this->ShiftChanges->get($id);
+        $auth = $this->getRequest()->getSession()->read('Auth');
+        $rules = $this->Krs->_rule((string)($auth['rules'] ?? ''));
+        if (($rules['shiftchanges']['requestedApprove'] ?? 0) != 1 || (int)$row->requested_id !== $this->getCurrentUserId() || (int)$row->is_cancel === 1) {
+            $this->Flash->error('Anda tidak berwenang menyetujui tukar jaga ini.');
+            return $this->redirect(['action' => 'index']);
+        }
+        if ($this->request->is(['post', 'put', 'patch'])) {
+            $data = $this->request->getData();
+            $row->is_requested_approve = $this->getCurrentUserId();
+            $row->status_requested_approve = (($data['status_requested_approve'] ?? 'N') === 'Y') ? 'Y' : 'N';
+            $row->requested_approved = new \Cake\I18n\FrozenTime();
+            if ($this->ShiftChanges->save($row)) $this->Flash->success('Persetujuan pegawai yang diminta berhasil disimpan.');
+            return $this->redirect(['action' => 'index']);
+        }
+        $this->set('shiftChange', $row);
+    }
     public function approve($id = null)
     {
         $row = $this->ShiftChanges->get($id, ['contain' => ['Requester', 'Requested', 'Menyetujui', 'Mengetahui']]);
@@ -347,14 +374,14 @@ class ShiftChangesController extends AppController
                         ['user' => (int)$row->requested_id, 'date' => $row->requested_date, 'new' => $row->requested_shift_to],
                     ];
                     foreach ($lineSpecs as $spec) {
-                        $line = $this->ShiftLines->find()->where([
+                        $line = $this->ShiftRealizations->find()->where([
                             'user_id' => $spec['user'], 'date' => $spec['date'], 'is_active' => 'Y',
                         ])->first();
                         if (!$line) {
                             throw new \RuntimeException('Jadwal shift tidak ditemukan untuk proses tukar jaga.');
                         }
                         // A combined code (PS/SM/MP) occupies one line per
-                        // component in shift_lines. Reuse the existing line
+                        // component in shift realizations. Reuse the existing line
                         // for the first component and insert the rest.
                         $newCode = strtoupper(trim((string)$spec['new']));
                         $newFront = trim(explode('^', $newCode, 2)[0]);
@@ -365,7 +392,7 @@ class ShiftChangesController extends AppController
                             if ($index === 0) {
                                 $target = $line;
                             } else {
-                                $target = $this->ShiftLines->newEntity([
+                                $target = $this->ShiftRealizations->newEntity([
                                     'shift_id' => $line->shift_id, 'user_id' => $line->user_id,
                                     'devision' => $line->devision, 'date' => $line->date,
                                     'is_active' => 'Y', 'is_create' => $userId,
@@ -373,7 +400,7 @@ class ShiftChangesController extends AppController
                                 ]);
                             }
                             $history = $this->ShiftHistories->newEntity([
-                                'shift_id' => $line->shift_id, 'shift_line_id' => $index === 0 ? $line->id : null,
+                                'shift_id' => $line->shift_id, 'shift_realization_id' => $index === 0 ? $line->id : null,
                                 'shift_change_id' => $row->id, 'user_id' => $line->user_id,
                                 'date_old' => $index === 0 ? $line->date : null, 'date_new' => $line->date,
                                 'shift_old' => $index === 0 ? $line->shift : null, 'shift_new' => $part,
@@ -382,8 +409,8 @@ class ShiftChangesController extends AppController
                                 'status' => 'tukar jaga', 'is_create' => $userId, 'is_log' => 'Tukar Jaga #' . $row->id,
                             ]);
                             $target->shift = $part; $target->time_in = $timeInNew; $target->time_out = $timeOutNew; $target->is_update = $userId;
-                            $this->ShiftLines->saveOrFail($target);
-                            if ($index > 0) $history->shift_line_id = $target->id;
+                            $this->ShiftRealizations->saveOrFail($target);
+                            if ($index > 0) $history->shift_realization_id = $target->id;
                             $this->ShiftHistories->saveOrFail($history);
                         }
                     }
@@ -425,7 +452,7 @@ class ShiftChangesController extends AppController
                         ['user' => (int)$row->requested_id, 'date' => $row->requested_date, 'old' => $row->requested_shift, 'new' => $row->requested_shift_to],
                     ];
                     foreach ($specs as $spec) {
-                        $lines = $this->ShiftLines->find()->where(['user_id' => $spec['user'], 'date' => $spec['date'], 'is_active' => 'Y'])->orderAsc('id')->all()->toArray();
+                        $lines = $this->ShiftRealizations->find()->where(['user_id' => $spec['user'], 'date' => $spec['date'], 'is_active' => 'Y'])->orderAsc('id')->all()->toArray();
                         $line = $lines[0] ?? null;
                         if (!$line) {
                             throw new \RuntimeException('Jadwal hasil tukar jaga tidak ditemukan.');
@@ -433,7 +460,7 @@ class ShiftChangesController extends AppController
                         [$inOld, $outOld] = [$line->time_in, $line->time_out];
                         [$inNew, $outNew] = $this->shiftTimesFor((string)$spec['old'], (int)$line->user_id);
                         $history = $this->ShiftHistories->newEntity([
-                            'shift_id' => $line->shift_id, 'shift_line_id' => $line->id, 'shift_change_id' => $row->id,
+                            'shift_id' => $line->shift_id, 'shift_realization_id' => $line->id, 'shift_change_id' => $row->id,
                             'user_id' => $line->user_id, 'date_old' => $line->date, 'date_new' => $line->date,
                             'shift_old' => $line->shift, 'shift_new' => $spec['old'], 'time_in_old' => $inOld, 'time_out_old' => $outOld,
                             'time_in_new' => $inNew, 'time_out_new' => $outNew, 'status' => 'batal tukar jaga', 'is_create' => $userId,
@@ -442,11 +469,11 @@ class ShiftChangesController extends AppController
                         $this->ShiftHistories->saveOrFail($history);
                         $line->shift = $spec['old']; $line->time_in = $inNew; $line->time_out = $outNew;
                         $line->is_update = $userId;
-                        $this->ShiftLines->saveOrFail($line);
+                        $this->ShiftRealizations->saveOrFail($line);
                         // Combined shifts created by the exchange occupy extra
                         // rows; remove those rows when the exchange is cancelled.
                         foreach (array_slice($lines, 1) as $extra) {
-                            $this->ShiftLines->deleteOrFail($extra);
+                            $this->ShiftRealizations->deleteOrFail($extra);
                         }
                     }
                 }
@@ -467,7 +494,7 @@ class ShiftChangesController extends AppController
         $devision = (string)$this->request->getQuery('devision');
         $date = (string)$this->request->getQuery('date');
         if (preg_match('/^\d{2}-\d{2}-\d{4}$/', $date)) $date = $this->Krs->dateTo($date);
-        $lineQuery = $this->ShiftLines->find()->select(['user_id'])->where(['date' => $date, 'is_active' => 'Y']);
+        $lineQuery = $this->ShiftRealizations->find()->select(['user_id'])->where(['date' => $date, 'is_active' => 'Y']);
         $conditions = ['id IN' => $lineQuery];
         if ($devision !== '') $conditions['devision'] = $devision;
         $users = $this->Users->find()->select(['id', 'name', 'devision'])->where($conditions)->order(['name' => 'ASC'])->all();
@@ -496,7 +523,7 @@ class ShiftChangesController extends AppController
         $userId = (int)$this->request->getQuery('user_id');
         $date = (string)$this->request->getQuery('date');
         if (preg_match('/^\d{2}-\d{2}-\d{4}$/', $date)) $date = $this->Krs->dateTo($date);
-        $line = $this->ShiftLines->find()->select(['shift'])->where(['user_id' => $userId, 'date' => $date, 'is_active' => 'Y'])->first();
+        $line = $this->ShiftRealizations->find()->select(['shift'])->where(['user_id' => $userId, 'date' => $date, 'is_active' => 'Y'])->first();
         return $this->response->withType('application/json')->withStringBody(json_encode(['shift' => $line ? $line->shift : '']));
     }
 

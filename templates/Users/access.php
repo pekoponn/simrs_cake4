@@ -661,9 +661,11 @@ $bankincomesXls = ($bankincomes['xls'] == 1) ? 'checked' : '';
     $shiftchangesDelete = (($shiftchanges['delete'] ?? 0) == 1) ? 'checked' : '';
     $shiftchangesCancel = (($shiftchanges['cancel'] ?? 0) == 1) ? 'checked' : '';
     $shiftchangesView = (($shiftchanges['view'] ?? 0) == 1) ? 'checked' : '';
+    $shiftchangesViewRequested = (($shiftchanges['viewRequested'] ?? 0) == 1) ? 'checked' : '';
     $shiftchangesViewAll = (($shiftchanges['viewAll'] ?? 0) == 1) ? 'checked' : '';
     $shiftchangesViewDevision = (($shiftchanges['viewDevision'] ?? 0) == 1) ? 'checked' : '';
     $shiftchangesApprove = (($shiftchanges['approve'] ?? 0) == 1) ? 'checked' : '';
+    $shiftchangesRequestedApprove = (($shiftchanges['requestedApprove'] ?? 0) == 1) ? 'checked' : '';
     $shiftchangesKnowing = (($shiftchanges['knowing'] ?? 0) == 1) ? 'checked' : '';
     $shiftchangesExcel = (($shiftchanges['excel'] ?? 0) == 1) ? 'checked' : '';
 
@@ -4938,6 +4940,10 @@ $bankincomesXls = ($bankincomes['xls'] == 1) ? 'checked' : '';
                                         <label class="form-check-label">Lihat</label>
                                     </div>
                                     <div class="form-check form-check-inline">
+                                        <?php echo $this->Form->checkbox('Rules.shiftchanges.viewRequested', ['value' => 1, 'hiddenField' => true, 'checked' => $shiftchangesViewRequested, 'class' => 'form-check-input']); ?>
+                                        <label class="form-check-label">View Requested</label>
+                                    </div>
+                                    <div class="form-check form-check-inline">
                                         <?php echo $this->Form->checkbox('Rules.shiftchanges.viewAll', ['value' => 1, 'hiddenField' => true, 'checked' => $shiftchangesViewAll, 'class' => 'form-check-input']); ?>
                                         <label class="form-check-label">View All</label>
                                     </div>
@@ -4948,6 +4954,10 @@ $bankincomesXls = ($bankincomes['xls'] == 1) ? 'checked' : '';
                                     <div class="form-check form-check-inline">
                                         <?php echo $this->Form->checkbox('Rules.shiftchanges.approve', ['value' => 1, 'hiddenField' => true, 'checked' => $shiftchangesApprove, 'class' => 'form-check-input']); ?>
                                         <label class="form-check-label">Menyetujui</label>
+                                    </div>
+                                    <div class="form-check form-check-inline">
+                                        <?php echo $this->Form->checkbox('Rules.shiftchanges.requestedApprove', ['value' => 1, 'hiddenField' => true, 'checked' => $shiftchangesRequestedApprove, 'class' => 'form-check-input']); ?>
+                                        <label class="form-check-label">Approve Yang Diminta</label>
                                     </div>
                                     <div class="form-check form-check-inline">
                                         <?php echo $this->Form->checkbox('Rules.shiftchanges.knowing', ['value' => 1, 'hiddenField' => true, 'checked' => $shiftchangesKnowing, 'class' => 'form-check-input']); ?>
