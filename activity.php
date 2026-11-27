@@ -2358,3 +2358,43 @@ ENGINE=MyISAM
 
 ALTER TABLE `shift_histories`
 	ADD COLUMN `shift_realization_id` INT NOT NULL DEFAULT '0' AFTER `shift_line_id`;
+
+-- Jalankan di database db_simrs_cake4 (dan nanti di database produksi)
+
+CREATE TABLE IF NOT EXISTS `voice_announcements` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `source` varchar(20) NOT NULL COMMENT 'admisi | poli',
+  `source_ref_id` int DEFAULT NULL COMMENT 'polyclinic_queues.id (admisi) / outpatient_visits.id (poli)',
+  `queue_code` varchar(30) NOT NULL,
+  `polyclinic_name` varchar(100) DEFAULT NULL,
+  `destination` varchar(100) DEFAULT NULL,
+  `message` text NOT NULL,
+  `is_active` tinyint(1) NOT NULL DEFAULT '1',
+  `repeatable` tinyint(1) NOT NULL DEFAULT '0',
+  `repeat_until` datetime DEFAULT NULL,
+  `next_play_at` datetime NOT NULL,
+  `play_count` int NOT NULL DEFAULT '0',
+  `last_played_at` datetime DEFAULT NULL,
+  `claimed_at` datetime DEFAULT NULL,
+  `claimed_by` varchar(64) DEFAULT NULL,
+  `stop_reason` varchar(30) DEFAULT NULL,
+  `created` datetime NOT NULL,
+  `modified` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_va_active` (`is_active`,`next_play_at`),
+  KEY `idx_va_ref` (`source`,`source_ref_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `voice_call_settings` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `gap_seconds` int NOT NULL DEFAULT '3',
+  `repeat_minutes` int NOT NULL DEFAULT '3',
+  `repeat_interval_seconds` int NOT NULL DEFAULT '60',
+  `repeat_admisi` tinyint(1) NOT NULL DEFAULT '0',
+  `speech_rate` decimal(3,2) NOT NULL DEFAULT '0.90',
+  `modified` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+INSERT INTO `voice_call_settings` (`id`, `modified`) VALUES (1, NOW())
+ON DUPLICATE KEY UPDATE `id` = `id`;

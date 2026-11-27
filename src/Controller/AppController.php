@@ -366,6 +366,17 @@ class AppController extends Controller
               || !empty($checkUrl['outpatientvisitemr']['emr'])
             );
 
+          $canAccessVoiceCalls = $getController === 'voicecalls'
+            && in_array($getAction, ['state', 'claim', 'done', 'stop', 'enqueue'], true)
+            && (
+              !empty($resultCheck['index'])
+              || !empty($checkUrl['patientadmissions']['index'])
+              || !empty($checkUrl['outpatientvisits']['index'])
+            );
+
+          $canAccessVoiceCalls = $getController === 'voicecalls'
+            && in_array($getAction, ['state', 'claim', 'done', 'stop', 'enqueue'], true);
+
           $masterDataControllers = [
             'mastericd9',
             'mastericd10',
@@ -508,7 +519,8 @@ class AppController extends Controller
             || $canAccessStockHelper
             || $canAccessPurchaseHelper
             || $canAccessQzTray
-            || $canAccessShiftChangeHelper;
+            || $canAccessShiftChangeHelper
+            || $canAccessVoiceCalls;
 
           if (!$hasDirectAccess && !$hasRelatedAccess) {
             $jsonEndpointActions = [

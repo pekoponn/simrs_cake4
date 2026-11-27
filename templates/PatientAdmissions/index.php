@@ -726,86 +726,17 @@ $(function () {
 
 <script>
 $(function () {
-    var idVoice = null;
-    function loadIndonesianVoice() {
-        if (!('speechSynthesis' in window)) return;
-        var voices = window.speechSynthesis.getVoices();
-        idVoice = voices.find(function (v) { return v.lang === 'id-ID'; })
-               || voices.find(function (v) { return v.lang && v.lang.toLowerCase().indexOf('id') === 0; })
-               || null;
-    }
-    if ('speechSynthesis' in window) {
-        loadIndonesianVoice();
-        window.speechSynthesis.onvoiceschanged = loadIndonesianVoice;
-    }
-
-    function speakText(text, onDone) {
-        if (!('speechSynthesis' in window) || !text) {
-            if (onDone) onDone();
-            return;
-        }
-        try {
-            window.speechSynthesis.cancel();
-            var utter = new SpeechSynthesisUtterance(text);
-            utter.lang = 'id-ID';
-            if (idVoice) utter.voice = idVoice;
-            utter.rate = 0.9;
-            utter.pitch = 1;
-            utter.onend = function () { if (onDone) onDone(); };
-            utter.onerror = function () { if (onDone) onDone(); };
-            window.speechSynthesis.speak(utter);
-        } catch (e) {
-            if (onDone) onDone();
-        }
-    }
-
-    function playCallChime() {
-        try {
-            var ctx = new (window.AudioContext || window.webkitAudioContext)();
-            var notes = [880, 1108.73];
-            notes.forEach(function (freq, i) {
-                var osc  = ctx.createOscillator();
-                var gain = ctx.createGain();
-                osc.type = 'sine';
-                osc.frequency.value = freq;
-                var start = ctx.currentTime + i * 0.22;
-                gain.gain.setValueAtTime(0.0001, start);
-                gain.gain.exponentialRampToValueAtTime(0.3, start + 0.02);
-                gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.2);
-                osc.connect(gain).connect(ctx.destination);
-                osc.start(start);
-                osc.stop(start + 0.22);
-            });
-        } catch (e) {}
-    }
-
-    var CALL_LOCK_DURATION = 7000;
+    var CSRF = '<?= h((string)$this->request->getAttribute('csrfToken')) ?>';
+    var URL_ENQUEUE = '<?= $this->Url->build(['controller' => 'VoiceCalls', 'action' => 'enqueue']) ?>';
     var isAdmissionCallLocked = false;
-
-    function announceAdmissionCall(queueCode, destination, onDone) {
-        playCallChime();
-        var text = queueCode
-            ? ('Nomor ' + queueCode + ', silakan menuju ' + destination + '.')
-            : ('Pasien berikutnya, silakan menuju ' + destination + '.');
-        setTimeout(function () {
-            speakText(text, onDone);
-        }, 600);
-    }
 
     function lockAdmissionCallButtons() {
         isAdmissionCallLocked = true;
-        $('.btn-panggil-admisi')
-            .addClass('is-calling')
-            .prop('disabled', true)
-            .attr('aria-disabled', 'true');
+        $('.btn-panggil-admisi').addClass('is-calling').prop('disabled', true).attr('aria-disabled', 'true');
     }
-
     function unlockAdmissionCallButtons() {
         isAdmissionCallLocked = false;
-        $('.btn-panggil-admisi')
-            .removeClass('is-calling')
-            .prop('disabled', false)
-            .removeAttr('aria-disabled');
+        $('.btn-panggil-admisi').removeClass('is-calling').prop('disabled', false).removeAttr('aria-disabled');
     }
 
     if (!document.getElementById('admission-call-swal-style')) {
@@ -818,30 +749,32 @@ $(function () {
 
     $(document).on('click', '.btn-panggil-admisi', function (e) {
         e.preventDefault();
-
-        if (isAdmissionCallLocked) {
-            return;
-        }
+        if (isAdmissionCallLocked) return;
 
         var $btn = $(this);
         var queueCode = $btn.data('queue-code');
         var formId = $btn.data('form-id');
+        var queueId = formId ? String(formId).replace('call-form-', '') : '';
 
         function startAdmissionCall(destination) {
             lockAdmissionCallButtons();
-            var $form = formId ? $('#' + formId) : $();
-            var hasSubmitted = false;
-            function submitOnce() {
-                if (hasSubmitted) return;
-                hasSubmitted = true;
+            $.ajax({
+                url: URL_ENQUEUE,
+                method: 'POST',
+                headers: {'X-CSRF-Token': CSRF},
+                data: {source: 'admisi', queue_code: queueCode, queue_id: queueId, destination: destination},
+                dataType: 'json'
+            }).done(function () {
+                var $form = formId ? $('#' + formId) : $();
                 if ($form.length) {
                     $.ajax({url: $form.attr('action'), method: 'POST', data: $form.serialize(), dataType: 'text'})
                         .fail(function () { console.error('Gagal memanggil nomor antrian.'); });
                 }
-            }
-            announceAdmissionCall(queueCode, destination, submitOnce);
-            setTimeout(submitOnce, 6000);
-            setTimeout(unlockAdmissionCallButtons, CALL_LOCK_DURATION);
+            }).fail(function (xhr) {
+                alert('Gagal enqueue. Status: ' + xhr.status + '\n' + String(xhr.responseText || '').substring(0, 600));
+            }).always(function () {
+                setTimeout(unlockAdmissionCallButtons, 1500);
+            });
         }
 
         if (typeof Swal !== 'undefined') {
@@ -860,9 +793,9 @@ $(function () {
                 else if (result.isDenied) startAdmissionCall('admisi dua');
             });
         } else {
-            var destination = window.prompt('Tujuan panggilan (1 = Admisi 1, 2 = Admisi 2):', '1');
-            if (destination === '1') startAdmissionCall('admisi satu');
-            else if (destination === '2') startAdmissionCall('admisi dua');
+            var d = window.prompt('Tujuan panggilan (1 = Admisi 1, 2 = Admisi 2):', '1');
+            if (d === '1') startAdmissionCall('admisi satu');
+            else if (d === '2') startAdmissionCall('admisi dua');
         }
     });
 });

@@ -61,6 +61,7 @@ $polyclinicQueue = (isset($checkUrl['polyclinicqueues'])) ? $checkUrl['polyclini
 $registration = (isset($checkUrl['registrations'])) ? $checkUrl['registrations'] : array();
 $praregistrations = (isset($checkUrl['praregistrations'])) ? $checkUrl['praregistrations'] : array();
 $patientAdmission = (isset($checkUrl['patientadmissions'])) ? $checkUrl['patientadmissions'] : array();
+$voiceCalls = (isset($checkUrl['voicecalls'])) ? $checkUrl['voicecalls'] : array();
 $outpatientVisit = (isset($checkUrl['outpatientvisits'])) ? $checkUrl['outpatientvisits'] : array();
 $outpatientLetter = (isset($checkUrl['outpatientletters'])) ? $checkUrl['outpatientletters'] : array();
 $emergencyEntry = (isset($checkUrl['emergencyentries'])) ? $checkUrl['emergencyentries'] : array();
@@ -530,13 +531,13 @@ $reportattendances = (isset($checkUrl['reportattendances'])) ? $checkUrl['report
 					</li>
 				<?php
 				}
-				if (!empty($polyclinicQueue['index']) || !empty($polyclinicQueue['kiosk']) || !empty($polyclinicQueue['kioskNew']) || !empty($registration['index']) || !empty($praregistrations['index']) || !empty($patientAdmission['index'])) {
-
-					$menuPolyclinicQueue = ($getController == 'polyclinicqueues' || $getController == 'registrations' || $getController == 'praregistrations' || $getController == 'patientadmissions') ? 'active' : '';
+				if (!empty($polyclinicQueue['index']) || !empty($polyclinicQueue['kiosk']) || !empty($polyclinicQueue['kioskNew']) || !empty($registration['index']) || !empty($praregistrations['index']) || !empty($patientAdmission['index']) || !empty($voiceCalls['index'])) {
+					$menuPolyclinicQueue = ($getController == 'polyclinicqueues' || $getController == 'registrations' || $getController == 'praregistrations' || $getController == 'patientadmissions' || $getController == 'voicecalls') ? 'active' : '';
 					$menuPolyclinicQueueIndex = ($getController == 'polyclinicqueues') ? ' class="active"' : '';
 					$menuRegistrationIndex = ($getController == 'registrations') ? ' class="active"' : '';
 					$menuPraRegistrationIndex = ($getController == 'praregistrations') ? ' class="active"' : '';
 					$menuPatientAdmissionIndex = ($getController == 'patientadmissions') ? ' class="active"' : '';
+					$menuVoiceCallsIndex = ($getController == 'voicecalls') ? ' class="active"' : '';
 				?>
 					<li class="has-sub <?= $menuPolyclinicQueue ?>">
 						<a href="javascript:;">
@@ -630,6 +631,26 @@ $reportattendances = (isset($checkUrl['reportattendances'])) ? $checkUrl['report
 										'Pendaftaran Pasien',
 										[
 											'controller' => 'PatientAdmissions',
+											'action' => 'index'
+										],
+										[
+											'fullBase' => true,
+											'escape' => false
+										]
+									) ?>
+								</li>
+							<?php
+							}
+							?>
+														<?php
+							if (!empty($voiceCalls['index'])) {
+							?>
+								<li <?= $menuVoiceCallsIndex ?>>
+									<?= $this->Html->link(
+										'Speaker Panggilan',
+										[
+											'prefix' => false,
+											'controller' => 'VoiceCalls',
 											'action' => 'index'
 										],
 										[

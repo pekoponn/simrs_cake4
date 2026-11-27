@@ -73,34 +73,7 @@ $statusLabel = ['waiting' => 'Menunggu', 'called' => 'Dipanggil', 'in_progress' 
 
 <script>
 function announceDoctorQueue(button) {
-    return new Promise(function (resolve) {
-        if (!button.classList.contains('doctor-call-action') || !('speechSynthesis' in window)) {
-            resolve();
-            return;
-        }
-
-        var queueNumber = button.getAttribute('data-queue-number') || '-';
-        var polyclinic = button.getAttribute('data-polyclinic') || '';
-        var text = 'Nomor antrean ' + queueNumber + ', ' + polyclinic + ', silakan menuju ruang pemeriksaan.';
-        var finished = false;
-        var finish = function () {
-            if (finished) return;
-            finished = true;
-            resolve();
-        };
-
-        window.speechSynthesis.cancel();
-        var utterance = new SpeechSynthesisUtterance(text);
-        utterance.lang = 'id-ID';
-        utterance.rate = 0.9;
-        utterance.volume = 1;
-        utterance.onend = finish;
-        utterance.onerror = finish;
-        window.speechSynthesis.speak(utterance);
-
-        // Jangan menahan proses apabila engine suara browser tidak memberi callback.
-        window.setTimeout(finish, 7000);
-    });
+    return Promise.resolve();
 }
 
 function submitDoctorQueueAction(form, button) {

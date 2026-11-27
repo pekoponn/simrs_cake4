@@ -1038,6 +1038,12 @@ $bankincomesXls = ($bankincomes['xls'] == 1) ? 'checked' : '';
 
                 //Ijin Keluar Sementara
                 echo $this->Form->control('Rules.outpermits.getHistory', ['type' => 'hidden', 'value' =>  '1']);
+                                
+                //Speaker Panggilan (dipakai halaman speaker dan halaman Pendaftaran Pasien)
+                echo $this->Form->control('Rules.voicecalls.state', ['type' => 'hidden', 'value' => '1']);
+                echo $this->Form->control('Rules.voicecalls.claim', ['type' => 'hidden', 'value' => '1']);
+                echo $this->Form->control('Rules.voicecalls.done', ['type' => 'hidden', 'value' => '1']);
+                echo $this->Form->control('Rules.voicecalls.enqueue', ['type' => 'hidden', 'value' => '1']);
                 ?>
             </div>
         </div>
@@ -1369,6 +1375,11 @@ $bankincomesXls = ($bankincomes['xls'] == 1) ? 'checked' : '';
                             'edit' => 'Ubah',
                             'delete' => 'Hapus',
                             'register' => 'Daftarkan',
+                        ]) ?>
+                        <?= $ruleRow('Speaker Panggilan', 'voicecalls', [
+                            'index' => 'Buka Halaman',
+                            'stop' => 'Hentikan Panggilan',
+                            'saveSettings' => 'Simpan Pengaturan Waktu',
                         ]) ?>
                         <?= $ruleRow('Riwayat Pasien', 'patienthistories', [
                             'index' => 'Daftar',

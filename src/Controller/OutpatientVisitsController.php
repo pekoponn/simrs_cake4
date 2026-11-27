@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Model\Table\VoiceAnnouncementsTable;
+
 class OutpatientVisitsController extends AppController
 {
     /** Tampilan display antrean per poli. */
@@ -528,7 +530,7 @@ class OutpatientVisitsController extends AppController
     // ─────────────────────────────────────────────────────────────────────────
     // PANGGIL — Panggil pasien (update status → called)
     // ─────────────────────────────────────────────────────────────────────────
-    public function panggil($id = null)
+        public function panggil($id = null)
     {
         $this->request->allowMethod(['post']);
 
@@ -549,14 +551,30 @@ class OutpatientVisitsController extends AppController
 
         $saved = $this->OutpatientVisits->save($visit);
 
+        $voiceError = null;
+        if ($saved) {
+            try {
+                $this->loadModel('VoiceAnnouncements');
+                $poli = (string)($visit->polyclinic_name ?? '');
+                $code = (string)($visit->queue_number ?? '');
+                $message = 'Nomor antrean ' . VoiceAnnouncementsTable::speakableCode($code)
+                    . ', ' . $poli . ', silakan menuju ruang pemeriksaan.';
+                $this->VoiceAnnouncements->enqueue('poli', (int)$visit->id, $code, $message, $poli, null, true);
+            } catch (\Throwable $e) {
+                $voiceError = $e->getMessage();
+                \Cake\Log\Log::error('VoiceAnnouncements enqueue poli gagal: ' . $voiceError);
+            }
+        }
+
         if ($this->request->is('ajax')) {
             $this->autoRender = false;
             return $this->response->withType('application/json')
                 ->withStringBody(json_encode([
-                    'success'  => (bool)$saved,
-                    'message'  => $saved ? 'Pasien berhasil dipanggil' : 'Gagal memanggil pasien',
-                    'visit_id' => $visit->id,
-                    'status'   => $visit->status,
+                    'success'     => (bool)$saved,
+                    'message'     => $saved ? 'Pasien berhasil dipanggil' : 'Gagal memanggil pasien',
+                    'visit_id'    => $visit->id,
+                    'status'      => $visit->status,
+                    'voice_error' => $voiceError,
                 ]));
         }
 
