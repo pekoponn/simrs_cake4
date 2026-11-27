@@ -142,7 +142,7 @@ class VoiceAnnouncementsTable extends Table
                 ->where(['id' => $row->source_ref_id])
                 ->first();
             if (!$visit || (string)$visit->status !== 'called') {
-                return 'patient_arrived';
+                return $this->stopReasonForStatus($visit ? (string)$visit->status : null);
             }
         }
 
@@ -199,9 +199,64 @@ class VoiceAnnouncementsTable extends Table
         );
     }
 
+    private function stopReasonForStatus(?string $status): string
+    {
+        switch ($status) {
+            case 'in_progress':
+                return 'patient_arrived';   // dokter menekan "Sudah Datang"
+            case 'done':
+                return 'visit_done';
+            case 'cancelled':
+                return 'visit_cancelled';
+            default:
+                return 'visit_changed';
+        }
+    }
+
+    /**
+     * Panggilan poli yang pasiennya sudah tidak berstatus "called"
+     * (Sudah Datang / Selesai / Batal) langsung dimatikan, tidak menunggu giliran ulang berikutnya.
+     */
+    private function reconcilePoli(): void
+    {
+        $rows = $this->find()
+            ->select(['id', 'source_ref_id'])
+            ->where(['is_active' => 1, 'source' => 'poli', 'source_ref_id IS NOT' => null])
+            ->all()->toList();
+        if (!$rows) {
+            return;
+        }
+
+        $ids = [];
+        foreach ($rows as $r) {
+            $ids[(int)$r->source_ref_id] = true;
+        }
+        $status = [];
+        $visits = $this->getTableLocator()->get('OutpatientVisits')->find()
+            ->select(['id', 'status'])
+            ->where(['id IN' => array_keys($ids)])
+            ->all();
+        foreach ($visits as $v) {
+            $status[(int)$v->id] = (string)$v->status;
+        }
+
+        $nowStr = date('Y-m-d H:i:s');
+        foreach ($rows as $r) {
+            $st = $status[(int)$r->source_ref_id] ?? null;
+            if ($st === 'called') {
+                continue;
+            }
+            $this->updateAll(
+                ['is_active' => 0, 'stop_reason' => $this->stopReasonForStatus($st), 'modified' => $nowStr],
+                ['id' => $r->id, 'is_active' => 1]
+            );
+        }
+    }
+
     /** Data untuk tampilan halaman speaker. */
     public function snapshot(): array
     {
+        $this->reconcilePoli();
         $now = time();
         $fresh = $now - self::STALE_CLAIM_SECONDS;
         $repeatTotal = max(0, (int)$this->getTableLocator()->get('VoiceCallSettings')->current()->repeat_count);

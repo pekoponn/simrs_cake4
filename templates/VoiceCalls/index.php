@@ -112,7 +112,10 @@ $u = function (string $action) {
 
     var REASONS = {
         finished: 'Selesai (ulangan habis)',
-        patient_arrived: 'Pasien sudah datang / diproses',
+        patient_arrived: 'Pasien sudah datang',
+        visit_done: 'Pemeriksaan selesai',
+        visit_cancelled: 'Kunjungan dibatalkan',
+        visit_changed: 'Status kunjungan berubah',
         repeat_expired: 'Batas ulang habis',
         manual: 'Dihentikan manual',
         replaced: 'Diganti panggilan baru',
