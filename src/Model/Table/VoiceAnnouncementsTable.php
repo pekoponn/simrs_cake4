@@ -94,6 +94,8 @@ class VoiceAnnouncementsTable extends Table
     /** Pengumuman berikutnya yang sudah waktunya diputar (urut: yang paling dulu ditekan). */
     public function claimNext(string $token)
     {
+        $this->expireOldDays();
+        $this->reconcileAdmisi();
         $now = date('Y-m-d H:i:s');
         $stale = date('Y-m-d H:i:s', time() - self::STALE_CLAIM_SECONDS);
         $free = function ($exp) use ($stale) {
@@ -199,6 +201,31 @@ class VoiceAnnouncementsTable extends Table
         );
     }
 
+    public function expireOldDays(): void
+    {
+        $todayStart = date('Y-m-d') . ' 00:00:00';
+        $this->updateAll(
+            ['is_active' => 0, 'stop_reason' => 'day_reset', 'claimed_at' => null, 'claimed_by' => null, 'modified' => date('Y-m-d H:i:s')],
+            ['is_active' => 1, 'created <' => $todayStart]
+        );
+    }
+
+    public function stopByRef(string $source, int $refId, string $reason): int
+    {
+        return $this->updateAll(
+            ['is_active' => 0, 'stop_reason' => $reason, 'claimed_at' => null, 'claimed_by' => null, 'modified' => date('Y-m-d H:i:s')],
+            ['source' => $source, 'source_ref_id' => $refId, 'is_active' => 1]
+        );
+    }
+
+    public function stopByCode(string $source, string $queueCode, string $reason): int
+    {
+        return $this->updateAll(
+            ['is_active' => 0, 'stop_reason' => $reason, 'claimed_at' => null, 'claimed_by' => null, 'modified' => date('Y-m-d H:i:s')],
+            ['source' => $source, 'queue_code' => $queueCode, 'is_active' => 1, 'created >=' => date('Y-m-d') . ' 00:00:00']
+        );
+    }
+
     private function stopReasonForStatus(?string $status): string
     {
         switch ($status) {
@@ -253,10 +280,49 @@ class VoiceAnnouncementsTable extends Table
         }
     }
 
+        /** Panggilan admisi yang antreannya sudah punya registrasi langsung dimatikan. */
+    private function reconcileAdmisi(): void
+    {
+        $rows = $this->find()
+            ->select(['id', 'source_ref_id'])
+            ->where(['is_active' => 1, 'source' => 'admisi', 'source_ref_id IS NOT' => null])
+            ->all()->toList();
+        if (!$rows) {
+            return;
+        }
+
+        $refs = [];
+        foreach ($rows as $r) {
+            $refs[(int)$r->source_ref_id] = true;
+        }
+        $registered = [];
+        $regs = $this->getTableLocator()->get('Registrations')->find()
+            ->select(['polyclinic_queue_id'])
+            ->where(['polyclinic_queue_id IN' => array_keys($refs)])
+            ->enableHydration(false)
+            ->all();
+        foreach ($regs as $g) {
+            $registered[(int)$g['polyclinic_queue_id']] = true;
+        }
+
+        $nowStr = date('Y-m-d H:i:s');
+        foreach ($rows as $r) {
+            if (isset($registered[(int)$r->source_ref_id])) {
+                $this->updateAll(
+                    ['is_active' => 0, 'stop_reason' => 'registration_done', 'claimed_at' => null, 'claimed_by' => null, 'modified' => $nowStr],
+                    ['id' => $r->id, 'is_active' => 1]
+                );
+            }
+        }
+    }
+
     /** Data untuk tampilan halaman speaker. */
     public function snapshot(): array
     {
+        $this->expireOldDays();
         $this->reconcilePoli();
+        $this->reconcileAdmisi();
+        $todayStart = date('Y-m-d') . ' 00:00:00';
         $now = time();
         $fresh = $now - self::STALE_CLAIM_SECONDS;
         $repeatTotal = max(0, (int)$this->getTableLocator()->get('VoiceCallSettings')->current()->repeat_count);
@@ -280,7 +346,7 @@ class VoiceAnnouncementsTable extends Table
         }
 
         $recent = [];
-        $rows = $this->find()->where(['is_active' => 0])
+        $rows = $this->find()->where(['is_active' => 0, 'created >=' => $todayStart])
             ->order(['modified' => 'DESC', 'id' => 'DESC'])->limit(15)->all();
         foreach ($rows as $r) {
             $recent[] = [

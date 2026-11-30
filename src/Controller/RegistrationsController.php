@@ -1129,6 +1129,17 @@ $registrationNo = $this->_generateRegistrationNo($fromPlannedInpatient ? 'rawat_
                 }
             }
 
+            // Registrasi sudah dilengkapi: hentikan panggilan suara admisi untuk antrean ini
+            try {
+                $stopQueueId = !empty($registration->polyclinic_queue_id) ? (int)$registration->polyclinic_queue_id : 0;
+                if ($stopQueueId > 0) {
+                    $this->loadModel('VoiceAnnouncements');
+                    $this->VoiceAnnouncements->stopByRef('admisi', $stopQueueId, 'registration_done');
+                }
+            } catch (\Throwable $e) {
+                $this->log('Gagal menghentikan panggilan admisi: ' . $e->getMessage(), 'warning');
+            }
+
             $this->Flash->success(__('Data registrasi berhasil disimpan.'));
             return $this->redirect(['action' => 'index']);
         }

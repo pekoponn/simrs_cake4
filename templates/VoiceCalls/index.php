@@ -119,7 +119,9 @@ $u = function (string $action) {
         repeat_expired: 'Batas ulang habis',
         manual: 'Dihentikan manual',
         replaced: 'Diganti panggilan baru',
-        expired: 'Kedaluwarsa (speaker tidak aktif)'
+        expired: 'Kedaluwarsa (speaker tidak aktif)',
+        registration_done: 'Registrasi sudah dilengkapi',
+        day_reset: 'Reset harian'
     };
 
     function esc(s) {
