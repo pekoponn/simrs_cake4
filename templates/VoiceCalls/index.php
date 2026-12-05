@@ -31,6 +31,7 @@ $u = function (string $action) {
                 <div style="margin-bottom:12px;">
                     <button type="button" id="vc-test" class="btn btn-default"><i class="fa fa-play"></i> Tes Suara</button>
                     <span id="vc-status" class="label label-warning" style="margin-left:8px;">Memeriksa izin suara...</span>
+                    <span id="vc-conn" class="label label-danger" style="margin-left:6px;display:none;">Koneksi ke server terputus, mencoba lagi...</span>
                 </div>
                 <div id="vc-now" class="vc-now"><span class="text-muted">Tidak ada panggilan yang sedang diputar.</span></div>
                 <div class="vc-hint">
@@ -108,7 +109,9 @@ $u = function (string $action) {
     var CSRF = '<?= h($csrf) ?>';
     var TOKEN = 'hub-' + Math.random().toString(36).slice(2, 10);
 
-    var enabled = false, busy = false, voice = null, audioCtx = null;
+    var enabled = false, busy = false, busySince = 0;
+    var voice = null, audioCtx = null, keepOsc = null, curUtter = null;
+    var wakeLock = null, failCount = 0;
 
     var REASONS = {
         finished: 'Selesai (ulangan habis)',
@@ -141,74 +144,147 @@ $u = function (string $action) {
         return esc(i.source === 'admisi' ? (i.destination || '-') : (i.polyclinic_name || '-'));
     }
 
+    // ── Jaringan: selalu ada batas waktu, supaya request yang menggantung
+    //    tidak membuat pemutar macet selamanya ────────────────────────────
+    function fetchT(url, opts, ms) {
+        var ctl = ('AbortController' in window) ? new AbortController() : null;
+        var t = setTimeout(function () { if (ctl) ctl.abort(); }, ms || 10000);
+        if (ctl) opts.signal = ctl.signal;
+        return fetch(url, opts).then(function (r) { clearTimeout(t); return r; },
+                                     function (e) { clearTimeout(t); throw e; });
+    }
+    function asJson(r) {
+        var ct = r.headers.get('content-type') || '';
+        if (!r.ok || ct.indexOf('json') < 0) throw new Error('http ' + r.status);
+        return r.json();
+    }
+    function setConn(ok) {
+        failCount = ok ? 0 : failCount + 1;
+        document.getElementById('vc-conn').style.display = failCount >= 2 ? 'inline-block' : 'none';
+    }
     function post(url, data) {
-        return fetch(url, {
+        return fetchT(url, {
             method: 'POST',
             credentials: 'same-origin',
             headers: {'X-CSRF-Token': CSRF, 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json'},
             body: new URLSearchParams(data || {})
-        }).then(function (r) { return r.json(); });
+        }, 10000).then(asJson);
     }
 
     // ── Suara ────────────────────────────────────────────────────────────
     function loadVoice() {
         if (!('speechSynthesis' in window)) return;
-        var v = window.speechSynthesis.getVoices();
-        voice = v.find(function (x) { return x.lang === 'id-ID'; })
-             || v.find(function (x) { return x.lang && x.lang.toLowerCase().indexOf('id') === 0; })
-             || null;
+        var ids = window.speechSynthesis.getVoices().filter(function (x) {
+            return x.lang && x.lang.toLowerCase().replace('_', '-').indexOf('id') === 0;
+        });
+        // Utamakan suara lokal (offline) agar tidak bergantung internet.
+        voice = ids.filter(function (x) { return x.localService; })[0] || ids[0] || null;
     }
     if ('speechSynthesis' in window) {
         loadVoice();
         window.speechSynthesis.onvoiceschanged = loadVoice;
     }
 
+    function getCtx() {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        return audioCtx;
+    }
+
+    // Nada super pelan terus-menerus: menjaga speaker/amplifier tidak masuk
+    // standby dan tab tetap dianggap "sedang memutar audio" (tidak di-throttle).
+    function startKeepAlive() {
+        try {
+            var ctx = getCtx();
+            if (keepOsc) return;
+            var osc = ctx.createOscillator(), g = ctx.createGain();
+            osc.frequency.value = 40;
+            g.gain.value = 0.002;
+            osc.connect(g).connect(ctx.destination);
+            osc.start();
+            keepOsc = osc;
+        } catch (e) {}
+    }
+
     function chime() {
         try {
-            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-            if (audioCtx.state === 'suspended') audioCtx.resume();
+            var ctx = getCtx();
             [880, 1108.73].forEach(function (freq, i) {
-                var osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
-                var t = audioCtx.currentTime + i * 0.22;
+                var osc = ctx.createOscillator(), gain = ctx.createGain();
+                var t = ctx.currentTime + i * 0.22;
                 osc.type = 'sine';
                 osc.frequency.value = freq;
                 gain.gain.setValueAtTime(0.0001, t);
                 gain.gain.exponentialRampToValueAtTime(0.3, t + 0.02);
                 gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
-                osc.connect(gain).connect(audioCtx.destination);
+                osc.connect(gain).connect(ctx.destination);
                 osc.start(t);
                 osc.stop(t + 0.22);
             });
         } catch (e) {}
     }
 
+    // Bicara dengan deteksi macet: bila tidak mulai dalam 5 dtk, engine di-reset
+    // dan dicoba lagi (maks 3x). done(false) hanya bila izin suara ditolak.
     function speak(text, rate, done) {
-        var finished = false;
-        function finish(ok) { if (finished) return; finished = true; done(ok !== false); }
-        if (!('speechSynthesis' in window)) { finish(true); return; }
-        try {
-            window.speechSynthesis.cancel();
-            var u = new SpeechSynthesisUtterance(text);
-            u.lang = 'id-ID';
-            if (voice) u.voice = voice;
-            u.rate = rate || 0.9;
-            u.pitch = 1;
-            u.volume = 1;
-            u.onend = function () { finish(true); };
-            u.onerror = function (e) { finish(!(e && e.error === 'not-allowed')); };
-            window.speechSynthesis.speak(u);
-            setTimeout(function () { finish(true); }, 20000); // pengaman bila onend tidak dipanggil
-        } catch (e) { finish(true); }
+        if (!('speechSynthesis' in window)) { done(true); return; }
+        var synth = window.speechSynthesis;
+        var attempts = 0, finished = false, startTimer = null, endTimer = null;
+
+        function finish(ok) {
+            if (finished) return;
+            finished = true;
+            clearTimeout(startTimer); clearTimeout(endTimer);
+            curUtter = null;
+            done(ok);
+        }
+        function retryOrFinish() {
+            clearTimeout(startTimer);
+            if (attempts < 3) attempt(); else { try { synth.cancel(); } catch (e) {} finish(true); }
+        }
+        function attempt() {
+            attempts++;
+            curUtter = null;           // abaikan event dari utterance lama
+            try { synth.cancel(); } catch (e) {}
+            setTimeout(function () {   // jeda kecil: speak() persis setelah cancel() sering ditelan Chrome
+                if (finished) return;
+                var u = new SpeechSynthesisUtterance(text);
+                var started = false;
+                u.lang = 'id-ID';
+                if (voice) u.voice = voice;
+                u.rate = rate || 0.9;
+                u.pitch = 1;
+                u.volume = 1;
+                u.onstart = function () { started = true; clearTimeout(startTimer); };
+                u.onend = function () { if (curUtter === u) finish(true); };
+                u.onerror = function (e) {
+                    if (curUtter !== u) return;
+                    if (e && e.error === 'not-allowed') { finish(false); return; }
+                    retryOrFinish();
+                };
+                curUtter = u;          // simpan referensi global: cegah garbage collection
+                try { synth.resume(); synth.speak(u); } catch (e) { retryOrFinish(); return; }
+                clearTimeout(startTimer);
+                startTimer = setTimeout(function () { if (!started && !finished) retryOrFinish(); }, 5000);
+                clearTimeout(endTimer);
+                endTimer = setTimeout(function () { try { synth.cancel(); } catch (e) {} finish(true); }, 25000);
+            }, 250);
+        }
+        attempt();
     }
 
-    // ── Tombol ───────────────────────────────────────────────────────────
+    // ── Layar & status ───────────────────────────────────────────────────
     function keepAwake() {
-        if ('wakeLock' in navigator) {
-            navigator.wakeLock.request('screen').catch(function () {});
-        }
+        if (!('wakeLock' in navigator)) return;
+        navigator.wakeLock.request('screen').then(function (l) {
+            wakeLock = l;
+            l.addEventListener('release', function () {
+                if (enabled && document.visibilityState === 'visible') keepAwake();
+            });
+        }).catch(function () {});
     }
     document.addEventListener('visibilitychange', function () {
-        if (enabled && document.visibilityState === 'visible') keepAwake();
+        if (enabled && document.visibilityState === 'visible') { keepAwake(); startKeepAlive(); }
     });
 
     function setStatus(on) {
@@ -220,6 +296,7 @@ $u = function (string $action) {
         enabled = true;
         loadVoice();
         keepAwake();
+        startKeepAlive();
         setStatus(true);
         tick();
     }
@@ -236,7 +313,7 @@ $u = function (string $action) {
             u.onend = function () { finish(true); };
             u.onerror = function (e) { finish(!(e && e.error === 'not-allowed')); };
             window.speechSynthesis.speak(u);
-            setTimeout(function () { finish(false); }, 2000);
+            setTimeout(function () { finish(false); }, 4000);
         } catch (e) { finish(false); }
     }
     // Browser menolak suara otomatis: aktifkan pada klik/tombol pertama di halaman.
@@ -272,7 +349,9 @@ $u = function (string $action) {
     function tick() {
         if (!enabled || busy) return;
         busy = true;
+        busySince = Date.now();
         post(URL_CLAIM, {token: TOKEN}).then(function (res) {
+            setConn(true);
             if (!res || !res.item) { busy = false; return; }
             var item = res.item, s = res.settings || {};
             var gap = (parseInt(s.gap_seconds, 10) || 3) * 1000;
@@ -292,10 +371,37 @@ $u = function (string $action) {
                 });
             }, 700);
         }).catch(function () {
+            setConn(false);
             setTimeout(function () { busy = false; }, 3000);
         });
     }
-    setInterval(tick, 1500);
+
+    // Pewaktu di Web Worker: tidak di-throttle browser walau tab di latar belakang.
+    function startTicker(fn, ms) {
+        try {
+            var blob = new Blob(['setInterval(function(){postMessage(1)},' + ms + ')'], {type: 'application/javascript'});
+            var w = new Worker(URL.createObjectURL(blob));
+            w.onmessage = fn;
+            return;
+        } catch (e) {}
+        setInterval(fn, ms);
+    }
+
+    // Penjaga: bila pemutar macet > 2 menit, atau audio/engine tertidur, pulihkan otomatis.
+    function watchdog() {
+        if (!enabled) return;
+        if (busy && Date.now() - busySince > 120000) {
+            try { window.speechSynthesis.cancel(); } catch (e) {}
+            curUtter = null;
+            busy = false;
+        }
+        try {
+            if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+            if ('speechSynthesis' in window && window.speechSynthesis.paused && !busy) window.speechSynthesis.resume();
+        } catch (e) {}
+        if (!keepOsc) startKeepAlive();
+        if ('speechSynthesis' in window && !voice) loadVoice();
+    }
 
     // ── Tabel antrean & riwayat ──────────────────────────────────────────
     function statusLabel(i) {
@@ -331,8 +437,9 @@ $u = function (string $action) {
     }
 
     function refresh() {
-        fetch(URL_STATE, {credentials: 'same-origin', headers: {'Accept': 'application/json'}})
-            .then(function (r) { return r.json(); }).then(render).catch(function () {});
+        fetchT(URL_STATE, {credentials: 'same-origin', headers: {'Accept': 'application/json'}}, 8000)
+            .then(asJson).then(function (d) { setConn(true); render(d); })
+            .catch(function () { setConn(false); });
     }
     document.getElementById('vc-active').addEventListener('click', function (e) {
         var b = e.target.closest('[data-stop]');
@@ -340,7 +447,10 @@ $u = function (string $action) {
         b.disabled = true;
         post(URL_STOP + '/' + b.getAttribute('data-stop')).then(refresh).catch(refresh);
     });
-    setInterval(refresh, 2500);
+
+    startTicker(tick, 1500);
+    startTicker(refresh, 2500);
+    startTicker(watchdog, 5000);
     refresh();
     probeSpeech(function (ok) { if (ok) { activate(); } else { waitForGesture(); } });
 })();
